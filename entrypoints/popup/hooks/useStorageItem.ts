@@ -8,35 +8,49 @@ export function useStorageItem<T>(item: WxtStorageItem<T, Record<string, unknown
     const [value, setValue] = useState<T>(item.fallback);
     const [loaded, setLoaded] = useState(false);
     const latest = useRef(value);
+    const pendingWrites = useRef(0);
+
+    const receive = useCallback((next: T) => {
+        latest.current = next;
+        setValue(next);
+    }, []);
 
     useEffect(() => {
         let active = true;
         void item.getValue().then((stored) => {
             if (!active) return;
-            latest.current = stored;
-            setValue(stored);
+            receive(stored);
             setLoaded(true);
         });
+        // onChanged also echoes this popup's own writes, and a late echo would roll back input typed
+        // since. Ignore changes while writes are in flight and re-read once they have all settled.
         const unwatch = item.watch((next) => {
-            latest.current = next;
-            setValue(next);
+            if (pendingWrites.current === 0) receive(next);
         });
         return () => {
             active = false;
             unwatch();
         };
-    }, [item]);
+    }, [item, receive]);
 
     const update = useCallback(
         (next: Updater<T>) => {
             const resolved = typeof next === 'function' ? (next as (current: T) => T)(latest.current) : next;
-            latest.current = resolved;
-            setValue(resolved);
-            item.setValue(resolved).catch((error: unknown) => {
-                console.error(`[AQT] Failed to save ${item.key}:`, error);
-            });
+            receive(resolved);
+            pendingWrites.current++;
+            item.setValue(resolved)
+                .catch((error: unknown) => {
+                    console.error(`[AQT] Failed to save ${item.key}:`, error);
+                })
+                .finally(() => {
+                    pendingWrites.current--;
+                    if (pendingWrites.current > 0) return;
+                    void item.getValue().then((stored) => {
+                        if (pendingWrites.current === 0) receive(stored);
+                    });
+                });
         },
-        [item],
+        [item, receive],
     );
 
     return [value, update, loaded] as const;
