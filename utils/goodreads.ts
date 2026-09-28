@@ -27,7 +27,6 @@ export interface SiteConfig {
 
 export type SiteKey = 'goodreads' | 'hardcover' | 'storygraph';
 
-export const GOODLIB_STORAGE_KEY = 'goodlib_settings' as const;
 export const CHIP_ATTR = 'data-goodlib-chip' as const;
 export const CHIPS_WRAP_ATTR = 'data-goodlib-chip-wrap' as const;
 export const CHIP_CLASS = 'goodlib-chip' as const;
@@ -76,12 +75,9 @@ const SITE_CONFIGS: Readonly<Record<SiteKey, SiteConfig>> = Object.freeze({
     }),
 });
 
-// Pre-computed regex for whitespace normalization
 const WHITESPACE_REGEX = /\s+/g;
 
-let cachedSiteKey: SiteKey | null = null;
-
-function detectCurrentSite(): SiteKey | null {
+export function getCurrentSite(): SiteKey | null {
     const { hostname, pathname } = window.location;
 
     for (const [key, config] of Object.entries(SITE_CONFIGS) as [SiteKey, SiteConfig][]) {
@@ -91,11 +87,6 @@ function detectCurrentSite(): SiteKey | null {
     }
 
     return null;
-}
-
-export function getCurrentSite(): SiteKey | null {
-    cachedSiteKey ??= detectCurrentSite();
-    return cachedSiteKey;
 }
 
 export function getCurrentSiteConfig(): SiteConfig | null {
@@ -109,10 +100,6 @@ export function isSupportedBookPage(): boolean {
 
 export function isLightThemeSite(): boolean {
     return getCurrentSiteConfig()?.isLightTheme ?? false;
-}
-
-export function resetSiteCache(): void {
-    cachedSiteKey = null;
 }
 
 export function normalizeText(value: string): string {

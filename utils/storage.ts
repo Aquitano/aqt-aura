@@ -1,3 +1,4 @@
+import { DEFAULT_GOODLIB_SETTINGS, type GoodlibSettings } from './goodreads';
 import { DEFAULT_PLAYBACK_SPEED } from './playback';
 import { localDateKey, type TimeLimit, type TrackingCursor, type UsageLedger } from './time-limits';
 
@@ -19,6 +20,10 @@ export const usageItem = storage.defineItem<UsageLedger>('local:usage_today', {
 // Session storage survives service worker restarts but not a browser restart, which is the lifetime we want.
 export const trackingCursorItem = storage.defineItem<TrackingCursor | null>('session:tracking_cursor', {
     fallback: null,
+});
+
+export const goodlibSettingsItem = storage.defineItem<GoodlibSettings>('local:goodlib_settings', {
+    fallback: DEFAULT_GOODLIB_SETTINGS,
 });
 
 // Earlier builds wrote these raw browser.storage keys. The time-limit keys carried a literal "local:"
