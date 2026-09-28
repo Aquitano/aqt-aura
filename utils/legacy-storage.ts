@@ -1,34 +1,5 @@
-import { DEFAULT_GOODLIB_SETTINGS, type GoodlibSettings } from './goodreads';
-import { DEFAULT_PLAYBACK_SPEED } from './playback';
-import { localDateKey, type TimeLimit, type TrackingCursor, type UsageLedger } from './time-limits';
-
-/** Enabled YouTube tweaks by element id; absent means off. */
-export type YoutubeToggles = Record<string, boolean>;
-
-export const youtubeTogglesItem = storage.defineItem<YoutubeToggles>('local:youtube_toggles', { fallback: {} });
-
-export const playbackSpeedItem = storage.defineItem<number>('local:youtube_playback_speed', {
-    fallback: DEFAULT_PLAYBACK_SPEED,
-});
-
-export const timeLimitsItem = storage.defineItem<TimeLimit[]>('local:time_limits', { fallback: [] });
-
-export const usageItem = storage.defineItem<UsageLedger>('local:usage_today', {
-    fallback: { date: '', minutes: {} },
-});
-
-// Session storage survives service worker restarts but not a browser restart, which is the lifetime we want.
-export const trackingCursorItem = storage.defineItem<TrackingCursor | null>('session:tracking_cursor', {
-    fallback: null,
-});
-
-export const goodlibSettingsItem = storage.defineItem<GoodlibSettings>('local:goodlib_settings', {
-    fallback: DEFAULT_GOODLIB_SETTINGS,
-});
-
-export const blinkistAutosaveItem = storage.defineItem<boolean>('local:blinkist_autosave_enabled', {
-    fallback: false,
-});
+import { localDateKey, timeLimitsItem, usageItem, type TimeLimit } from './time-limits';
+import { youtubeTogglesItem, type YoutubeToggles } from './youtube';
 
 // Earlier builds wrote these raw browser.storage keys. The time-limit keys carried a literal "local:"
 // prefix, so WXT addresses them as "local:local:...".

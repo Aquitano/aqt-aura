@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { migrateLegacyStorage, timeLimitsItem, usageItem, youtubeTogglesItem } from '@/utils/storage';
-import { localDateKey } from '@/utils/time-limits';
+import { migrateLegacyStorage } from '@/utils/legacy-storage';
+import { localDateKey, timeLimitsItem, usageItem } from '@/utils/time-limits';
+import { youtubeTogglesItem } from '@/utils/youtube';
 
 describe('migrateLegacyStorage', () => {
     beforeEach(() => {

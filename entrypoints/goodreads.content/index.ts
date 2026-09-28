@@ -10,6 +10,7 @@ import {
     getCurrentSite,
     getCurrentSiteConfig,
     getEnabledSources,
+    goodlibSettingsItem,
     isAnySourceEnabled,
     isLightThemeSite,
     isSupportedBookPage,
@@ -19,7 +20,6 @@ import {
     type GoodlibSettings,
     type SourceKey,
 } from '@/utils/goodreads';
-import { goodlibSettingsItem } from '@/utils/storage';
 import './style.css';
 
 export default defineContentScript({
@@ -36,6 +36,7 @@ export default defineContentScript({
         let pendingUpdate: number | null = null;
         let cachedTitleElement: WeakRef<HTMLElement> | null = null;
         let cachedSearchQuery: string | null = null;
+        let chipsTitle: string | null = null;
 
         function getTitleElement(): HTMLElement | null {
             const cached = cachedTitleElement?.deref();
@@ -143,6 +144,7 @@ export default defineContentScript({
             }
             document.querySelectorAll(`[${CHIP_ATTR}]`).forEach((el) => el.remove());
             cachedSearchQuery = null;
+            chipsTitle = null;
         }
 
         function injectChips(): void {
@@ -188,6 +190,7 @@ export default defineContentScript({
 
             wrapper.replaceChildren(fragment);
             cachedSearchQuery = searchQuery;
+            chipsTitle = bookTitle;
 
             if (!wrapperExists) {
                 titleEl.after(wrapper);
@@ -207,7 +210,8 @@ export default defineContentScript({
                 cancelIdleCallback(pendingUpdate);
             }
 
-            pendingUpdate = ctx.requestIdleCallback(
+            // Not ctx.requestIdleCallback: it registers a listener per call that lives as long as the page.
+            pendingUpdate = requestIdleCallback(
                 () => {
                     pendingUpdate = null;
                     refresh();
@@ -216,13 +220,13 @@ export default defineContentScript({
             );
         }
 
-        let titleFound = false;
-
-        // Sites re-render the title block on their own; only re-inject once the chips have been removed.
+        // Sites re-render the title block on their own. Re-inject only when that removed the chips or
+        // changed the title in place, as SPAs do when navigating between books.
         const observer = new MutationObserver((mutations) => {
-            if (titleFound && cachedSearchQuery && !mutations.some(removesChips)) return;
+            const titleEl = getTitleElement();
+            const chipsCurrent = titleEl !== null && getCleanBookTitle(titleEl) === chipsTitle;
+            if (chipsCurrent && !mutations.some(removesChips)) return;
 
-            titleFound = getTitleElement() !== null;
             scheduleUpdate();
         });
 
@@ -238,12 +242,12 @@ export default defineContentScript({
         // Hardcover and StoryGraph navigate client-side, which never reloads this script.
         ctx.addEventListener(window, 'wxt:locationchange', () => {
             cachedTitleElement = null;
-            titleFound = false;
             removeAllChips();
             scheduleUpdate();
         });
 
         ctx.onInvalidated(() => {
+            if (pendingUpdate !== null) cancelIdleCallback(pendingUpdate);
             observer.disconnect();
             unwatchSettings();
             removeAllChips();

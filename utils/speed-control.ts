@@ -119,7 +119,7 @@ export class SpeedControl {
     private closeTimer: number | undefined;
 
     constructor(
-        private readonly ctx: ContentScriptContext,
+        ctx: ContentScriptContext,
         private readonly playback: PlaybackManager,
     ) {
         ctx.addEventListener(
@@ -131,6 +131,7 @@ export class SpeedControl {
             { capture: true },
         );
         ctx.onInvalidated(() => {
+            clearTimeout(this.closeTimer);
             this.root?.remove();
             document.getElementById(STYLE_ID)?.remove();
         });
@@ -238,6 +239,7 @@ export class SpeedControl {
 
     private scheduleCloseMenu(): void {
         clearTimeout(this.closeTimer);
-        this.closeTimer = this.ctx.setTimeout(() => this.root?.removeAttribute('data-open'), MENU_CLOSE_DELAY_MS);
+        // Not ctx.setTimeout: it registers a listener per call that lives as long as the page.
+        this.closeTimer = window.setTimeout(() => this.root?.removeAttribute('data-open'), MENU_CLOSE_DELAY_MS);
     }
 }

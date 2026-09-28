@@ -1,8 +1,8 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import type { YoutubeToggles } from './storage';
-import { YOUTUBE_ELEMENTS, type PageType, type YoutubeElement } from './youtube';
+import { YOUTUBE_ELEMENTS, type PageType, type YoutubeElement, type YoutubeToggles } from './youtube';
 
 const STYLE_ID = 'aqt-youtube-tweaks';
+const XPATH_HIDDEN_ATTR = 'data-aqt-hidden';
 const XPATH_PASS_DELAY_MS = 250;
 
 interface XpathRule {
@@ -46,17 +46,16 @@ function pageScope(pageTypes: readonly PageType[]): string {
 
 /**
  * Applies the enabled YouTube tweaks. CSS rules cover almost everything and cost nothing after
- * injection; the few XPath-only rules are re-evaluated on DOM changes while they are enabled.
+ * injection; the few XPath-only rules are re-evaluated on DOM changes while one applies to the page.
  */
 export class ElementHider {
     private readonly style = document.createElement('style');
     private xpathRules: XpathRule[] = [];
-    private readonly hiddenByXpath = new Set<HTMLElement>();
     private observer: MutationObserver | null = null;
     private pageType: PageType | null = null;
-    private passScheduled = false;
+    private passTimer: number | undefined;
 
-    constructor(private readonly ctx: ContentScriptContext) {
+    constructor(ctx: ContentScriptContext) {
         this.style.id = STYLE_ID;
         ctx.onInvalidated(() => this.destroy());
     }
@@ -67,17 +66,16 @@ export class ElementHider {
         this.style.textContent = buildStylesheet(enabled);
         this.ensureStyleMounted();
 
-        this.restoreXpathMatches();
+        restoreXpathMatches();
         this.xpathRules = enabled.flatMap(({ xpath, pageTypes }) => (xpath ? [{ xpath, pageTypes }] : []));
-        this.syncObserver();
-        this.runXpathPass();
+        this.syncXpathRules();
     }
 
     setPageType(pageType: PageType | null): void {
         this.pageType = pageType;
         document.documentElement.dataset.aqtPage = pageType ?? 'other';
         this.ensureStyleMounted();
-        this.runXpathPass();
+        this.syncXpathRules();
     }
 
     private ensureStyleMounted(): void {
@@ -86,8 +84,14 @@ export class ElementHider {
         }
     }
 
-    private syncObserver(): void {
-        if (this.xpathRules.length === 0) {
+    private activeXpathRules(): XpathRule[] {
+        return this.xpathRules.filter(
+            ({ pageTypes }) => pageTypes.length === 0 || (this.pageType !== null && pageTypes.includes(this.pageType)),
+        );
+    }
+
+    private syncXpathRules(): void {
+        if (this.activeXpathRules().length === 0) {
             this.observer?.disconnect();
             this.observer = null;
             return;
@@ -97,43 +101,45 @@ export class ElementHider {
             this.observer = new MutationObserver(() => this.scheduleXpathPass());
             this.observer.observe(document.documentElement, { childList: true, subtree: true });
         }
+        this.runXpathPass();
     }
 
     // Throttled rather than debounced: YouTube mutates the DOM continuously during playback, which would
-    // starve a debounce and leave the elements visible.
+    // starve a debounce and leave the elements visible. A plain timer, because ctx.setTimeout registers a
+    // listener per call that is only released when the page goes away.
     private scheduleXpathPass(): void {
-        if (this.passScheduled) return;
-        this.passScheduled = true;
-        this.ctx.setTimeout(() => {
-            this.passScheduled = false;
+        if (this.passTimer !== undefined) return;
+        this.passTimer = window.setTimeout(() => {
+            this.passTimer = undefined;
             this.runXpathPass();
         }, XPATH_PASS_DELAY_MS);
     }
 
     private runXpathPass(): void {
-        for (const { xpath, pageTypes } of this.xpathRules) {
-            if (pageTypes.length > 0 && (!this.pageType || !pageTypes.includes(this.pageType))) continue;
-
+        for (const { xpath } of this.activeXpathRules()) {
             for (const node of selectByXPath(xpath)) {
-                if (this.hiddenByXpath.has(node)) continue;
+                if (node.hasAttribute(XPATH_HIDDEN_ATTR)) continue;
+                node.setAttribute(XPATH_HIDDEN_ATTR, '');
                 node.style.setProperty('display', 'none', 'important');
-                this.hiddenByXpath.add(node);
             }
         }
     }
 
-    private restoreXpathMatches(): void {
-        for (const node of this.hiddenByXpath) {
-            node.style.removeProperty('display');
-        }
-        this.hiddenByXpath.clear();
-    }
-
     private destroy(): void {
+        clearTimeout(this.passTimer);
         this.observer?.disconnect();
         this.observer = null;
-        this.restoreXpathMatches();
+        restoreXpathMatches();
         this.style.remove();
         delete document.documentElement.dataset.aqtPage;
+    }
+}
+
+// Hidden nodes are marked in the DOM instead of tracked in a collection, so nodes YouTube discards
+// (its lists recycle elements while scrolling) are not kept alive.
+function restoreXpathMatches(): void {
+    for (const node of document.querySelectorAll<HTMLElement>(`[${XPATH_HIDDEN_ATTR}]`)) {
+        node.removeAttribute(XPATH_HIDDEN_ATTR);
+        node.style.removeProperty('display');
     }
 }

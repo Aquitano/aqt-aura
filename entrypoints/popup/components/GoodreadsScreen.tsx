@@ -1,12 +1,12 @@
 import {
     DEFAULT_GOODLIB_SETTINGS,
+    goodlibSettingsItem,
     mergeSettings,
     SOURCE_KEYS,
     SOURCE_META,
     type GoodlibSettings,
     type SourceKey,
 } from '@/utils/goodreads';
-import { goodlibSettingsItem } from '@/utils/storage';
 import { useStorageItem } from '../hooks/useStorageItem';
 import { ScreenHeader } from './ScreenHeader';
 

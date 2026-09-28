@@ -1,8 +1,7 @@
-import { PlaybackManager } from '@/utils/playback';
+import { PlaybackManager, playbackSpeedItem } from '@/utils/playback';
 import { SpeedControl } from '@/utils/speed-control';
-import { playbackSpeedItem, youtubeTogglesItem, type YoutubeToggles } from '@/utils/storage';
 import { pauseChannelTrailers, redirectShorts } from '@/utils/youtube-behaviors';
-import { getPageType } from '@/utils/youtube';
+import { getPageType, youtubeTogglesItem, type YoutubeToggles } from '@/utils/youtube';
 import { ElementHider } from '@/utils/youtube-hider';
 
 const MAINTENANCE_INTERVAL_MS = 1000;
@@ -34,7 +33,7 @@ export default defineContentScript({
         playback.setInitialSpeed(initialSpeed);
         onNavigate();
 
-        pauseChannelTrailers(ctx, () => toggles['channel-trailer'] === true);
+        pauseChannelTrailers(ctx, () => toggles['pause-channel-trailer'] === true);
 
         const unwatchToggles = youtubeTogglesItem.watch((value) => {
             toggles = value;

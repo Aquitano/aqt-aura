@@ -5,9 +5,9 @@ import {
     MIN_PLAYBACK_SPEED,
     normalizePlaybackSpeed,
     PLAYBACK_SPEED_STEP,
+    playbackSpeedItem,
 } from '@/utils/playback';
-import { playbackSpeedItem, youtubeTogglesItem } from '@/utils/storage';
-import { YOUTUBE_CATEGORIES, YOUTUBE_ELEMENTS } from '@/utils/youtube';
+import { YOUTUBE_CATEGORIES, YOUTUBE_ELEMENTS, youtubeTogglesItem } from '@/utils/youtube';
 import { useState } from 'react';
 import { useStorageItem } from '../hooks/useStorageItem';
 import { CollapsibleSection } from './CollapsibleSection';

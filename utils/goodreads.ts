@@ -41,6 +41,10 @@ export const DEFAULT_GOODLIB_SETTINGS: Readonly<GoodlibSettings> = Object.freeze
     annaDomain: 'annas-archive.gd',
 });
 
+export const goodlibSettingsItem = storage.defineItem<GoodlibSettings>('local:goodlib_settings', {
+    fallback: DEFAULT_GOODLIB_SETTINGS,
+});
+
 export const SOURCE_META: Readonly<Record<SourceKey, SourceMeta>> = Object.freeze({
     zlib: Object.freeze({ label: 'Z-Lib', glyph: 'Z' }),
     anna: Object.freeze({ label: "Anna's", glyph: 'A' }),

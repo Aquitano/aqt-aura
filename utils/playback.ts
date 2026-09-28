@@ -5,9 +5,14 @@ export const MAX_PLAYBACK_SPEED = 5;
 export const PLAYBACK_SPEED_STEP = 0.25;
 export const DEFAULT_PLAYBACK_SPEED = 1;
 
+export const playbackSpeedItem = storage.defineItem<number>('local:youtube_playback_speed', {
+    fallback: DEFAULT_PLAYBACK_SPEED,
+});
+
 const SPEED_TOLERANCE = 0.05;
-const MUSIC_BADGE_SELECTOR =
-    'badge-shape[aria-label="Official Artist Channel"], [aria-label="Official Artist Channel"]';
+// Scoped to the video's own metadata: related videos in the sidebar carry the same badge.
+const ARTIST_BADGE_SELECTOR = 'ytd-watch-metadata ytd-channel-name [aria-label="Official Artist Channel"]';
+const CHANNEL_NAME_SELECTOR = 'ytd-watch-metadata ytd-channel-name a';
 
 export function normalizePlaybackSpeed(value: unknown): number {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -87,9 +92,14 @@ export class PlaybackManager {
         }
         if (this.isMusicCache) return true;
 
-        const channelName = document.querySelector('#owner-name a')?.textContent?.trim();
+        // After a navigation the owner block still shows the previous video until the new metadata
+        // arrives; caching a verdict from it would pin the new video to the wrong speed.
+        const renderedVideo = document.querySelector('ytd-watch-flexy')?.getAttribute('video-id');
+        if (renderedVideo && renderedVideo !== key) return false;
+
+        const channelName = document.querySelector(CHANNEL_NAME_SELECTOR)?.textContent?.trim();
         this.isMusicCache =
-            document.querySelector(MUSIC_BADGE_SELECTOR) !== null || !!channelName?.endsWith(' - Topic');
+            document.querySelector(ARTIST_BADGE_SELECTOR) !== null || !!channelName?.endsWith(' - Topic');
         return this.isMusicCache;
     }
 }

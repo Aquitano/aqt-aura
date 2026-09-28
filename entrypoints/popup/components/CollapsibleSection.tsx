@@ -1,5 +1,4 @@
-import type { YoutubeToggles } from '@/utils/storage';
-import type { YoutubeElement } from '@/utils/youtube';
+import type { YoutubeElement, YoutubeToggles } from '@/utils/youtube';
 
 interface CollapsibleSectionProps {
     readonly title: string;

@@ -1,6 +1,5 @@
 import { MediaSuppressor } from '@/utils/media-suppressor';
-import { timeLimitsItem, usageItem } from '@/utils/storage';
-import { findLimit, isOverLimit, normalizeDomain } from '@/utils/time-limits';
+import { findLimit, isOverLimit, normalizeDomain, timeLimitsItem, usageItem } from '@/utils/time-limits';
 
 export default defineContentScript({
     matches: ['*://*/*'],
@@ -42,21 +41,20 @@ export default defineContentScript({
             suppressor.start();
         };
 
-        let [limits, usage] = await Promise.all([timeLimitsItem.getValue(), usageItem.getValue()]);
+        // Watchers are attached before the first read so a write that lands during startup is not missed;
+        // every change re-reads both items and results of superseded reads are dropped.
+        let latestRead = 0;
+        const update = async () => {
+            const read = ++latestRead;
+            const [limits, usage] = await Promise.all([timeLimitsItem.getValue(), usageItem.getValue()]);
+            if (read !== latestRead) return;
 
-        const update = () => {
             const limit = findLimit(limits, hostname);
-            void setBlocked(limit !== undefined && isOverLimit(usage, limit));
+            await setBlocked(limit !== undefined && isOverLimit(usage, limit));
         };
 
-        const unwatchLimits = timeLimitsItem.watch((value) => {
-            limits = value;
-            update();
-        });
-        const unwatchUsage = usageItem.watch((value) => {
-            usage = value;
-            update();
-        });
+        const unwatchLimits = timeLimitsItem.watch(() => void update());
+        const unwatchUsage = usageItem.watch(() => void update());
 
         ctx.onInvalidated(() => {
             unwatchLimits();
@@ -64,7 +62,7 @@ export default defineContentScript({
             suppressor.stop();
         });
 
-        update();
+        await update();
     },
 });
 

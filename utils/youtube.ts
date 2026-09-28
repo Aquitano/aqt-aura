@@ -10,6 +10,11 @@ export const PAGE_TYPES = {
 
 export type PageType = (typeof PAGE_TYPES)[keyof typeof PAGE_TYPES];
 
+/** Enabled YouTube tweaks by element id; absent means off. */
+export type YoutubeToggles = Record<string, boolean>;
+
+export const youtubeTogglesItem = storage.defineItem<YoutubeToggles>('local:youtube_toggles', { fallback: {} });
+
 export const YOUTUBE_CATEGORIES = ['Home', 'Shorts', 'Video Player', 'Header', 'Sidebar', 'General', 'Other'] as const;
 
 export type YoutubeCategory = (typeof YOUTUBE_CATEGORIES)[number];
@@ -22,7 +27,7 @@ export interface StyleRule {
 
 /**
  * A user-toggleable tweak. Entries without css, xpath or extraRules are behaviors implemented in the
- * content script (redirect-shorts, channel-trailer).
+ * content script (redirect-shorts, pause-channel-trailer).
  */
 export interface YoutubeElement {
     readonly id: string;
@@ -730,7 +735,7 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
         css: 'ytd-video-renderer:has(a[href*="/shorts"])',
     },
     {
-        id: 'channel-trailer',
+        id: 'pause-channel-trailer',
         label: 'Pause Channel Trailer',
         category: 'Other',
         pageTypes: [PAGE_TYPES.CHANNEL],

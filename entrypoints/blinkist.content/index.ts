@@ -1,12 +1,12 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import {
+    blinkistAutosaveItem,
     findMissingChapters,
     getBlinkistBookContent,
     saveBlinkistBookContent,
     upsertChapter,
     type BlinkistBookContent,
 } from '@/utils/blinkist';
-import { blinkistAutosaveItem } from '@/utils/storage';
 import {
     extractChaptersFromPage,
     getBookCoverUrl,

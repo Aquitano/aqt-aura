@@ -24,6 +24,10 @@ export interface BlinkistBookContent {
     scrapedAt: number;
 }
 
+export const blinkistAutosaveItem = storage.defineItem<boolean>('local:blinkist_autosave_enabled', {
+    fallback: false,
+});
+
 const INDEX_KEY = 'local:blinkist_books_index';
 
 function bookKey(slug: string): `local:${string}` {

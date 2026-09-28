@@ -1,30 +1,46 @@
-import { migrateLegacyStorage, timeLimitsItem, trackingCursorItem, usageItem } from '@/utils/storage';
+import { migrateLegacyStorage } from '@/utils/legacy-storage';
 import {
     findLimit,
     getDomainFromUrl,
     recordUsage,
+    timeLimitsItem,
     TRACKING_PERIOD_MINUTES,
+    usageItem,
+    type TrackingCursor,
     type UsageLedger,
 } from '@/utils/time-limits';
 
 const TRACKING_ALARM = 'track-usage';
 
+// Session storage survives service worker restarts but not a browser restart, which is the lifetime we want.
+// Only the background may touch it: content scripts are denied access to the session area.
+const trackingCursorItem = storage.defineItem<TrackingCursor | null>('session:tracking_cursor', { fallback: null });
+
 // Usage is recorded here and enforced by the overlay content script, which watches the same storage items.
-// Nothing is kept in memory: an MV3 service worker can be stopped between any two events.
+// No tracking state is kept in memory: an MV3 service worker can be stopped between any two events.
 export default defineBackground(() => {
     let pending: Promise<void> = migrateLegacyStorage().catch((error) => {
         console.error('[AQT] Storage migration failed:', error);
     });
 
+    // A tick still waiting in the queue reads the latest state when it runs, so bursts collapse into it.
+    let tickQueued = false;
     const scheduleTick = () => {
-        pending = pending.then(tick).catch((error) => {
-            console.error('[AQT] Time tracking failed:', error);
-        });
+        if (tickQueued) return;
+        tickQueued = true;
+        pending = pending
+            .then(() => {
+                tickQueued = false;
+                return tick();
+            })
+            .catch((error) => {
+                console.error('[AQT] Time tracking failed:', error);
+            });
     };
 
     browser.tabs.onActivated.addListener(scheduleTick);
-    browser.tabs.onUpdated.addListener((_tabId, changeInfo) => {
-        if (changeInfo.url || changeInfo.status === 'complete') scheduleTick();
+    browser.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+        if (tab.active && (changeInfo.url || changeInfo.status === 'complete')) scheduleTick();
     });
     browser.windows.onFocusChanged.addListener(scheduleTick);
     browser.alarms.onAlarm.addListener((alarm) => {
@@ -58,11 +74,17 @@ async function tick(): Promise<void> {
 }
 
 async function getFocusedTabUrl(): Promise<string | undefined> {
-    const focused = await browser.windows.getLastFocused();
-    if (!focused.focused || focused.id === undefined) return undefined;
+    try {
+        const focused = await browser.windows.getLastFocused();
+        if (!focused.focused || focused.id === undefined) return undefined;
 
-    const [tab] = await browser.tabs.query({ active: true, windowId: focused.id });
-    return tab?.url;
+        const [tab] = await browser.tabs.query({ active: true, windowId: focused.id });
+        return tab?.url;
+    } catch {
+        // Rejects when no window is open (macOS keeps the browser running); that is "no focused tab",
+        // and the cursor must still be cleared so the gap is not credited to the last site.
+        return undefined;
+    }
 }
 
 function isSameLedger(a: UsageLedger, b: UsageLedger): boolean {

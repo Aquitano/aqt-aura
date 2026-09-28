@@ -15,6 +15,12 @@ export interface TrackingCursor {
     domain: string;
 }
 
+export const timeLimitsItem = storage.defineItem<TimeLimit[]>('local:time_limits', { fallback: [] });
+
+export const usageItem = storage.defineItem<UsageLedger>('local:usage_today', {
+    fallback: { date: '', minutes: {} },
+});
+
 export const TRACKING_PERIOD_MINUTES = 0.5;
 
 // A longer gap between two ticks means the machine slept or the browser was closed, not usage.
