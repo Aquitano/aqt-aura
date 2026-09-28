@@ -519,7 +519,7 @@ function setupReaderScraper(slug: string) {
         progressLabel.textContent = `${current} of ${total} (${percent}%)`;
     };
 
-    const savePage = async () => {
+    const savePage = async (): Promise<boolean> => {
         try {
             const pageContainer = getContentContainer();
             const progress = getChapterProgress();
@@ -530,7 +530,7 @@ function setupReaderScraper(slug: string) {
 
             if (chapters.length === 0) {
                 setStatus('No content found on current page.');
-                return;
+                return false;
             }
 
             const existingBook = await getBlinkistBookContent(slug);
@@ -579,7 +579,11 @@ function setupReaderScraper(slug: string) {
             bookContent.chapters.sort((a, b) => a.index - b.index);
 
             bookContent.scrapedAt = Date.now();
-            await saveBlinkistBookContent(slug, bookContent);
+            const saved = await saveBlinkistBookContent(slug, bookContent);
+            if (!saved) {
+                setStatus('Save failed (storage quota?). Nothing was stored.');
+                return false;
+            }
 
             if (isSinglePage) {
                 setStatus(`Saved ${chapters.length} chapters.`);
@@ -591,9 +595,11 @@ function setupReaderScraper(slug: string) {
                 setStatus(`Saved: "${chapters[0].title}"`);
                 updateProgress(bookContent.chapters.length, bookContent.chapters.length);
             }
+            return true;
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             setStatus(`Error saving: ${msg}`);
+            return false;
         }
     };
 
@@ -623,8 +629,10 @@ function setupReaderScraper(slug: string) {
             if (isSinglePage) {
                 setStatus('Extracting continuous/single-page layout...');
                 await new Promise((r) => setTimeout(r, 500));
-                await savePage();
-                setStatus('Success! Full summary stored.');
+                const saved = await savePage();
+                if (saved) {
+                    setStatus('Success! Full summary stored.');
+                }
             } else {
                 const existingBook = await getBlinkistBookContent(slug);
                 const { title, author } = await getValidBookInfo(10000);
@@ -647,6 +655,7 @@ function setupReaderScraper(slug: string) {
                 bookContent.description = bookContent.description || description;
 
                 let consecutiveErrors = 0;
+                let consecutiveStalls = 0;
 
                 while (isScraping) {
                     const currentProgress = getChapterProgress();
@@ -677,7 +686,11 @@ function setupReaderScraper(slug: string) {
                     }
 
                     bookContent.scrapedAt = Date.now();
-                    await saveBlinkistBookContent(slug, bookContent);
+                    const saved = await saveBlinkistBookContent(slug, bookContent);
+                    if (!saved) {
+                        setStatus('Save failed (storage quota?). Stopping.');
+                        break;
+                    }
 
                     updateProgress(bookContent.chapters.length, totalChapters);
                     setStatus(`Scraped blink ${currentProgress.current} of ${totalChapters}`);
@@ -711,7 +724,18 @@ function setupReaderScraper(slug: string) {
                         }
                     }
 
-                    if (!changed && isScraping) {
+                    if (changed) {
+                        consecutiveStalls = 0;
+                    } else if (isScraping) {
+                        // navigateNext stalled: the reader did not advance and the page
+                        // still shows the same blink. Without this guard the loop would
+                        // re-save the same blink forever (consecutiveErrors never trips,
+                        // since content is present).
+                        consecutiveStalls++;
+                        if (consecutiveStalls >= 3) {
+                            setStatus(`Stopped: reader did not advance past blink ${currentProgress.current}.`);
+                            break;
+                        }
                         navigateNext();
                     }
                 }

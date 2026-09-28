@@ -38,6 +38,22 @@ export async function getBlinkistBooksIndex(): Promise<BlinkistBookMeta[]> {
     }
 }
 
+export async function getAllBlinkistBookContents(): Promise<BlinkistBookContent[]> {
+    const index = await getBlinkistBooksIndex();
+    if (index.length === 0) return [];
+
+    try {
+        const keys = index.map((item) => `${BLINKIST_BOOK_KEY_PREFIX}${item.slug}`);
+        const stored = await browser.storage.local.get(keys);
+        return index
+            .map((item) => stored[`${BLINKIST_BOOK_KEY_PREFIX}${item.slug}`] as BlinkistBookContent | undefined)
+            .filter((content): content is BlinkistBookContent => Boolean(content));
+    } catch (e) {
+        console.error('[AQT Aura] Failed to load all Blinkist books:', e);
+        return [];
+    }
+}
+
 export async function getBlinkistBookContent(slug: string): Promise<BlinkistBookContent | null> {
     try {
         const key = `${BLINKIST_BOOK_KEY_PREFIX}${slug}`;
@@ -49,7 +65,7 @@ export async function getBlinkistBookContent(slug: string): Promise<BlinkistBook
     }
 }
 
-export async function saveBlinkistBookContent(slug: string, content: BlinkistBookContent): Promise<void> {
+export async function saveBlinkistBookContent(slug: string, content: BlinkistBookContent): Promise<boolean> {
     try {
         const key = `${BLINKIST_BOOK_KEY_PREFIX}${slug}`;
         await browser.storage.local.set({ [key]: content });
@@ -78,8 +94,12 @@ export async function saveBlinkistBookContent(slug: string, content: BlinkistBoo
         index.sort((a, b) => b.scrapedAt - a.scrapedAt);
 
         await browser.storage.local.set({ [BLINKIST_INDEX_KEY]: index });
+        return true;
     } catch (e) {
+        // A quota failure here must not be swallowed: the caller reports success to the
+        // user based on this return value.
         console.error(`[AQT Aura] Failed to save Blinkist book content for ${slug}:`, e);
+        return false;
     }
 }
 

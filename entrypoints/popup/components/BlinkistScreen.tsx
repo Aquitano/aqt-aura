@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import {
     getBlinkistBooksIndex,
     getBlinkistBookContent,
+    getAllBlinkistBookContents,
     deleteBlinkistBook,
     type BlinkistBookMeta,
     type BlinkistBookContent,
@@ -18,6 +19,7 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
     const [books, setBooks] = useState<BlinkistBookMeta[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [loading, setLoading] = useState(true);
+    const [exporting, setExporting] = useState(false);
     const [selectedBookSlug, setSelectedBookSlug] = useState<string | null>(null);
     const [bookContent, setBookContent] = useState<BlinkistBookContent | null>(null);
     const [activeChapterIndex, setActiveChapterIndex] = useState(0);
@@ -66,6 +68,36 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
             if (selectedBookSlug === slug) {
                 setSelectedBookSlug(null);
             }
+        }
+    };
+
+    const handleExport = async () => {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const allBooks = await getAllBlinkistBookContents();
+            const payload = {
+                exportedAt: Date.now(),
+                version: 1,
+                bookCount: allBooks.length,
+                books: allBooks,
+            };
+
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const date = new Date().toISOString().slice(0, 10);
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `blinkist-library-${date}.json`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+
+            // Revoke after the click so the browser has time to start the download.
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } finally {
+            setExporting(false);
         }
     };
 
@@ -268,9 +300,20 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
                 <h2>Blinkist Library</h2>
             </div>
 
-            <p className="goodreads-description">
-                Access your offline library of saved book summaries scraped from Blinkist.
-            </p>
+            <div className="library-toolbar">
+                <p className="goodreads-description">
+                    Access your offline library of saved book summaries scraped from Blinkist.
+                </p>
+                <button
+                    className="library-export-btn"
+                    onClick={handleExport}
+                    disabled={exporting || books.length === 0}
+                    title="Export all summaries to a JSON file"
+                    type="button"
+                >
+                    {exporting ? 'Exporting…' : `Export JSON (${books.length})`}
+                </button>
+            </div>
 
             <div className="search-bar-container">
                 <input
