@@ -11,6 +11,7 @@
         "zip": "wxt zip",
         "zip:firefox": "wxt zip -b firefox",
         "compile": "tsc --noEmit",
+        "test": "vitest run",
         "postinstall": "wxt prepare",
         "format": "prettier --write .",
         "lint": "eslint ."
@@ -32,6 +33,7 @@
         "prettier": "3.7.4",
         "typescript": "^5.9.3",
         "typescript-eslint": "^8.50.1",
+        "vitest": "^4.0.16",
         "wxt": "^0.20.6"
     }
 }
