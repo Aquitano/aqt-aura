@@ -3,33 +3,42 @@ import {
     formatPlaybackSpeed,
     MAX_PLAYBACK_SPEED,
     MIN_PLAYBACK_SPEED,
+    normalizePlaybackSpeed,
     PLAYBACK_SPEED_STEP,
 } from '@/utils/playback';
-import { YoutubeElement } from '@/utils/youtube';
-import { useMemo, useState } from 'react';
+import { playbackSpeedItem, youtubeTogglesItem } from '@/utils/storage';
+import { YOUTUBE_CATEGORIES, YOUTUBE_ELEMENTS } from '@/utils/youtube';
+import { useState } from 'react';
+import { useStorageItem } from '../hooks/useStorageItem';
 import { CollapsibleSection } from './CollapsibleSection';
+import { ScreenHeader } from './ScreenHeader';
 
 interface YouTubeScreenProps {
     readonly onBack: () => void;
-    readonly elements: YoutubeElement[];
-    readonly onToggleItem: (id: string, checked: boolean) => void;
-    readonly playbackSpeed: number;
-    readonly onSpeedChange: (speed: number) => void;
 }
 
-const CATEGORY_ORDER = ['Home', 'Shorts', 'Video Player', 'Header', 'Sidebar', 'General', 'Other'];
+const GROUPS = YOUTUBE_CATEGORIES.map((category) => ({
+    title: category,
+    items: YOUTUBE_ELEMENTS.filter((element) => element.category === category),
+})).filter((group) => group.items.length > 0);
 
-export function YouTubeScreen({ onBack, elements, onToggleItem, playbackSpeed, onSpeedChange }: YouTubeScreenProps) {
+export function YouTubeScreen({ onBack }: YouTubeScreenProps) {
+    const [toggles, setToggles] = useStorageItem(youtubeTogglesItem);
+    const [storedSpeed, setSpeed] = useStorageItem(playbackSpeedItem);
     const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+    const speed = normalizePlaybackSpeed(storedSpeed);
 
-    const grouped = useMemo(
-        () =>
-            CATEGORY_ORDER.map((cat) => ({
-                title: cat,
-                items: elements.filter((e) => (e.category || 'Other') === cat),
-            })).filter((g) => g.items.length > 0),
-        [elements],
-    );
+    const handleToggle = (id: string, enabled: boolean) => {
+        setToggles((current) => {
+            const next = { ...current };
+            if (enabled) {
+                next[id] = true;
+            } else {
+                delete next[id];
+            }
+            return next;
+        });
+    };
 
     const toggleSection = (title: string) => {
         setOpenSections((prev) => ({ ...prev, [title]: !prev[title] }));
@@ -37,15 +46,7 @@ export function YouTubeScreen({ onBack, elements, onToggleItem, playbackSpeed, o
 
     return (
         <div className="screen-content fade-in">
-            <div className="sub-header">
-                <button className="back-btn" onClick={onBack} type="button">
-                    <span aria-hidden="true" className="back-btn-icon">
-                        ←
-                    </span>
-                    <span>Back</span>
-                </button>
-                <h2>YouTube Settings</h2>
-            </div>
+            <ScreenHeader title="YouTube Settings" onBack={onBack} />
 
             <div className="speed-control-section">
                 <h3>Default Playback Speed</h3>
@@ -55,16 +56,18 @@ export function YouTubeScreen({ onBack, elements, onToggleItem, playbackSpeed, o
                         min={String(MIN_PLAYBACK_SPEED)}
                         max={String(MAX_PLAYBACK_SPEED)}
                         step={String(PLAYBACK_SPEED_STEP)}
-                        value={playbackSpeed}
-                        onChange={(e) => onSpeedChange(Number.parseFloat(e.target.value))}
+                        value={speed}
+                        onChange={(e) => setSpeed(normalizePlaybackSpeed(Number.parseFloat(e.target.value)))}
                         className="speed-slider"
+                        aria-label="Default playback speed"
                     />
                     <div className="speed-value">
-                        <span>{formatPlaybackSpeed(playbackSpeed)}</span>
+                        <span>{formatPlaybackSpeed(speed)}</span>
                         <button
                             className="reset-speed-btn"
-                            onClick={() => onSpeedChange(DEFAULT_PLAYBACK_SPEED)}
-                            title="Reset to 1x"
+                            onClick={() => setSpeed(DEFAULT_PLAYBACK_SPEED)}
+                            title={`Reset to ${formatPlaybackSpeed(DEFAULT_PLAYBACK_SPEED)}`}
+                            type="button"
                         >
                             ↺
                         </button>
@@ -73,14 +76,15 @@ export function YouTubeScreen({ onBack, elements, onToggleItem, playbackSpeed, o
             </div>
 
             <div className="settings-list">
-                {grouped.map((group) => (
+                {GROUPS.map((group) => (
                     <CollapsibleSection
                         key={group.title}
                         title={group.title}
                         items={group.items}
+                        toggles={toggles}
                         isOpen={!!openSections[group.title]}
                         onToggleOpen={() => toggleSection(group.title)}
-                        onToggleItem={onToggleItem}
+                        onToggleItem={handleToggle}
                     />
                 ))}
             </div>

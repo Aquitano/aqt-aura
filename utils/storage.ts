@@ -1,5 +1,14 @@
-import type { YoutubeElement } from './youtube';
+import { DEFAULT_PLAYBACK_SPEED } from './playback';
 import { localDateKey, type TimeLimit, type TrackingCursor, type UsageLedger } from './time-limits';
+
+/** Enabled YouTube tweaks by element id; absent means off. */
+export type YoutubeToggles = Record<string, boolean>;
+
+export const youtubeTogglesItem = storage.defineItem<YoutubeToggles>('local:youtube_toggles', { fallback: {} });
+
+export const playbackSpeedItem = storage.defineItem<number>('local:youtube_playback_speed', {
+    fallback: DEFAULT_PLAYBACK_SPEED,
+});
 
 export const timeLimitsItem = storage.defineItem<TimeLimit[]>('local:time_limits', { fallback: [] });
 
@@ -14,19 +23,24 @@ export const trackingCursorItem = storage.defineItem<TrackingCursor | null>('ses
 
 // Earlier builds wrote these raw browser.storage keys. The time-limit keys carried a literal "local:"
 // prefix, so WXT addresses them as "local:local:...".
+const LEGACY_YOUTUBE_ELEMENTS = 'local:youtube_elements';
 const LEGACY_TIME_LIMITS = 'local:local:time_limits';
 const LEGACY_DAILY_USAGE = 'local:local:daily_usage';
 const LEGACY_RESET_DATE = 'local:local:last_reset_date';
 
 export async function migrateLegacyStorage(): Promise<void> {
-    const [limits, usage, resetDate] = await Promise.all([
+    const [elements, limits, usage, resetDate] = await Promise.all([
+        storage.getItem<unknown>(LEGACY_YOUTUBE_ELEMENTS),
         storage.getItem<unknown>(LEGACY_TIME_LIMITS),
         storage.getItem<unknown>(LEGACY_DAILY_USAGE),
         storage.getItem<unknown>(LEGACY_RESET_DATE),
     ]);
 
-    if (limits === null && usage === null && resetDate === null) return;
+    if (elements === null && limits === null && usage === null && resetDate === null) return;
 
+    if (Array.isArray(elements)) {
+        await youtubeTogglesItem.setValue(togglesFromLegacyElements(elements));
+    }
     if (Array.isArray(limits)) {
         await timeLimitsItem.setValue(limits as TimeLimit[]);
     }
@@ -35,7 +49,19 @@ export async function migrateLegacyStorage(): Promise<void> {
         await usageItem.setValue({ date: localDateKey(), minutes: usage });
     }
 
-    await storage.removeItems([LEGACY_TIME_LIMITS, LEGACY_DAILY_USAGE, LEGACY_RESET_DATE]);
+    await storage.removeItems([LEGACY_YOUTUBE_ELEMENTS, LEGACY_TIME_LIMITS, LEGACY_DAILY_USAGE, LEGACY_RESET_DATE]);
+}
+
+export function togglesFromLegacyElements(elements: readonly unknown[]): YoutubeToggles {
+    const toggles: YoutubeToggles = {};
+    for (const element of elements) {
+        if (typeof element !== 'object' || element === null) continue;
+        const { id, checked } = element as { id?: unknown; checked?: unknown };
+        if (typeof id === 'string' && checked === true) {
+            toggles[id] = true;
+        }
+    }
+    return toggles;
 }
 
 function isNumberRecord(value: unknown): value is Record<string, number> {
@@ -45,51 +71,4 @@ function isNumberRecord(value: unknown): value is Record<string, number> {
         !Array.isArray(value) &&
         Object.values(value).every((v) => typeof v === 'number' && Number.isFinite(v))
     );
-}
-
-interface StoredElementShape {
-    id: string;
-    checked?: unknown;
-}
-
-function isValidStoredElement(value: unknown): value is StoredElementShape {
-    return (
-        typeof value === 'object' &&
-        value !== null &&
-        'id' in value &&
-        typeof (value as Record<string, unknown>).id === 'string'
-    );
-}
-
-function parseStoredElements(stored: unknown): Map<string, StoredElementShape> {
-    const byId = new Map<string, StoredElementShape>();
-
-    if (!Array.isArray(stored)) {
-        return byId;
-    }
-
-    for (const item of stored) {
-        if (isValidStoredElement(item)) {
-            byId.set(item.id, item);
-        }
-    }
-
-    return byId;
-}
-
-export function mergeWithDefaults(defaults: readonly YoutubeElement[], stored: unknown): YoutubeElement[] {
-    const storedElements = parseStoredElements(stored);
-
-    return defaults.map((defaultElement) => {
-        const storedElement = storedElements.get(defaultElement.id);
-
-        if (storedElement) {
-            return {
-                ...defaultElement,
-                checked: Boolean(storedElement.checked),
-            };
-        }
-
-        return { ...defaultElement };
-    });
 }

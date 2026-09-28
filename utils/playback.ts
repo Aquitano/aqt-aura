@@ -1,12 +1,13 @@
-export const PLAYBACK_SPEED_KEY = 'youtube_playback_speed';
+import type { ContentScriptContext } from 'wxt/utils/content-script-context';
+
 export const MIN_PLAYBACK_SPEED = 0.25;
 export const MAX_PLAYBACK_SPEED = 5;
 export const PLAYBACK_SPEED_STEP = 0.25;
 export const DEFAULT_PLAYBACK_SPEED = 1;
 
-const ENFORCEMENT_INTERVAL_MS = 1000;
 const SPEED_TOLERANCE = 0.05;
-const ATTACHED_MARKER = 'data-aqt-speed-attached';
+const MUSIC_BADGE_SELECTOR =
+    'badge-shape[aria-label="Official Artist Channel"], [aria-label="Official Artist Channel"]';
 
 export function normalizePlaybackSpeed(value: unknown): number {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -21,202 +22,82 @@ export function formatPlaybackSpeed(value: number): string {
     return `${Number.isInteger(normalized) ? normalized.toFixed(0) : normalized.toString()}x`;
 }
 
+/** The player's video, ignoring hover previews and channel trailers elsewhere on the page. */
+export function getMainVideo(): HTMLVideoElement | null {
+    return (
+        document.querySelector<HTMLVideoElement>('#movie_player video') ??
+        document.querySelector<HTMLVideoElement>('video.html5-main-video')
+    );
+}
+
+/**
+ * Keeps the main video at the chosen speed. Music videos play at 1x unless the speed was changed
+ * while one was open.
+ */
 export class PlaybackManager {
-    private currentSpeed = DEFAULT_PLAYBACK_SPEED;
-    private intervalId: ReturnType<typeof setInterval> | undefined;
-    private isInitialized = false;
-    private manualMusicOverride = false;
-    private lastNavigationUrl = '';
-    private cachedIsMusicVideo: boolean | null = null;
-    private cachedMusicVideoUrl = '';
-    private navigationListener: (() => void) | null = null;
+    private speed = DEFAULT_PLAYBACK_SPEED;
+    private musicOverride = false;
+    private videoKey = '';
+    private isMusicCache = false;
 
-    constructor() {
-        this.setupEventListeners();
-    }
-
-    async initialize(): Promise<void> {
-        if (this.isInitialized) return;
-
-        try {
-            const storage = await browser.storage.local.get(PLAYBACK_SPEED_KEY);
-            const storedSpeed: unknown = storage[PLAYBACK_SPEED_KEY];
-            this.currentSpeed = normalizePlaybackSpeed(storedSpeed);
-            this.lastNavigationUrl = this.getNavigationUrl();
-
-            this.applySpeed();
-
-            this.startEnforcement();
-            this.isInitialized = true;
-        } catch (error) {
-            console.error('[AQT] Failed to initialize PlaybackManager:', error);
-        }
-    }
-
-    setSpeed(speed: number): void {
-        const validatedSpeed = normalizePlaybackSpeed(speed);
-        this.currentSpeed = validatedSpeed;
-        this.manualMusicOverride = this.isMusicVideo();
-        this.applySpeed({ force: true });
+    constructor(ctx: ContentScriptContext) {
+        // YouTube resets the rate for every new video and ad; media events do not bubble.
+        ctx.addEventListener(document, 'ratechange', this.onMediaEvent, { capture: true });
+        ctx.addEventListener(document, 'loadedmetadata', this.onMediaEvent, { capture: true });
     }
 
     getSpeed(): number {
-        return this.currentSpeed;
+        return this.speed;
     }
 
-    reapply(): void {
-        this.resetManualMusicOverrideIfNavigated();
-
-        const video = this.getVideoElement();
-        if (video) {
-            this.attachVideoListeners(video);
-            this.applySpeed();
-        }
+    setInitialSpeed(speed: number): void {
+        this.speed = normalizePlaybackSpeed(speed);
+        this.enforce();
     }
 
-    destroy(): void {
-        if (this.intervalId !== undefined) {
-            clearInterval(this.intervalId);
-            this.intervalId = undefined;
-        }
-
-        if (this.navigationListener) {
-            document.removeEventListener('yt-navigate-finish', this.navigationListener);
-            this.navigationListener = null;
-        }
-
-        this.isInitialized = false;
+    setSpeed(speed: number): void {
+        this.speed = normalizePlaybackSpeed(speed);
+        this.musicOverride = this.isMusicVideo();
+        this.enforce();
     }
 
-    private getVideoElement(): HTMLVideoElement | null {
-        return (
-            document.querySelector<HTMLVideoElement>('video.html5-main-video') ??
-            document.querySelector<HTMLVideoElement>('video')
-        );
-    }
-
-    private isMusicVideo(): boolean {
-        const currentUrl = this.getNavigationUrl();
-
-        if (this.cachedMusicVideoUrl !== currentUrl) {
-            this.cachedMusicVideoUrl = currentUrl;
-            this.cachedIsMusicVideo = null;
-        }
-
-        if (this.cachedIsMusicVideo === true) {
-            return true;
-        }
-
-        const officialArtistBadge = document.querySelector(
-            'badge-shape[aria-label="Official Artist Channel"], [aria-label="Official Artist Channel"]',
-        );
-        if (officialArtistBadge) {
-            if (!this.cachedIsMusicVideo) {
-                console.log('[AQT] Official Artist Channel detected');
-            }
-            this.cachedIsMusicVideo = true;
-            return true;
-        }
-
-        const channelName = document.querySelector('#owner-name a')?.textContent?.trim();
-        if (channelName?.endsWith(' - Topic')) {
-            if (!this.cachedIsMusicVideo) {
-                console.log('[AQT] Topic channel detected');
-            }
-            this.cachedIsMusicVideo = true;
-            return true;
-        }
-
-        return false;
-    }
-
-    private getTargetSpeed(): number {
-        if (this.isMusicVideo() && !this.manualMusicOverride) {
-            return 1;
-        }
-        return this.currentSpeed;
-    }
-
-    private getNavigationUrl(): string {
-        try {
-            const url = new URL(globalThis.location.href);
-            if (url.pathname.startsWith('/shorts/')) {
-                return url.pathname;
-            }
-            return url.searchParams.get('v') || globalThis.location.href;
-        } catch {
-            return globalThis.location.href;
-        }
-    }
-
-    private resetManualMusicOverrideIfNavigated(): void {
-        const currentUrl = this.getNavigationUrl();
-        if (currentUrl === this.lastNavigationUrl) {
-            return;
-        }
-
-        this.lastNavigationUrl = currentUrl;
-        this.manualMusicOverride = false;
-    }
-
-    private applySpeed(options?: { force?: boolean }): void {
-        const video = this.getVideoElement();
+    enforce(): void {
+        const video = getMainVideo();
         if (!video) return;
 
-        const targetSpeed = options?.force ? this.currentSpeed : this.getTargetSpeed();
-
-        if (Math.abs(video.playbackRate - targetSpeed) > SPEED_TOLERANCE) {
-            try {
-                video.playbackRate = targetSpeed;
-            } catch {
-                // Ignore
-            }
+        const target = this.isMusicVideo() && !this.musicOverride ? DEFAULT_PLAYBACK_SPEED : this.speed;
+        if (Math.abs(video.playbackRate - target) > SPEED_TOLERANCE) {
+            video.playbackRate = target;
         }
     }
 
-    private startEnforcement(): void {
-        if (this.intervalId !== undefined) {
-            clearInterval(this.intervalId);
+    private readonly onMediaEvent = (event: Event): void => {
+        if (event.target === getMainVideo()) {
+            this.enforce();
         }
+    };
 
-        this.intervalId = setInterval(() => {
-            const video = this.getVideoElement();
-            if (video) {
-                this.attachVideoListeners(video);
-            }
-            this.applySpeed();
-        }, ENFORCEMENT_INTERVAL_MS);
-    }
-
-    private setupEventListeners(): void {
-        this.navigationListener = () => {
-            const video = this.getVideoElement();
-            if (video) {
-                this.attachVideoListeners(video);
-                this.applySpeed();
-            }
-        };
-
-        document.addEventListener('yt-navigate-finish', this.navigationListener);
-
-        const video = this.getVideoElement();
-        if (video) {
-            this.attachVideoListeners(video);
+    // Only a positive result is cached: the channel badge renders after playback has already started.
+    private isMusicVideo(): boolean {
+        const key = getVideoKey();
+        if (key !== this.videoKey) {
+            this.videoKey = key;
+            this.isMusicCache = false;
+            this.musicOverride = false;
         }
+        if (this.isMusicCache) return true;
+
+        const channelName = document.querySelector('#owner-name a')?.textContent?.trim();
+        this.isMusicCache =
+            document.querySelector(MUSIC_BADGE_SELECTOR) !== null || !!channelName?.endsWith(' - Topic');
+        return this.isMusicCache;
     }
+}
 
-    private attachVideoListeners(video: HTMLVideoElement): void {
-        if (video.hasAttribute(ATTACHED_MARKER)) return;
-        video.setAttribute(ATTACHED_MARKER, 'true');
-
-        video.addEventListener('ratechange', () => {
-            const targetSpeed = this.getTargetSpeed();
-
-            if (Math.abs(video.playbackRate - targetSpeed) > SPEED_TOLERANCE) {
-                this.applySpeed();
-            }
-        });
-
-        this.applySpeed();
+function getVideoKey(): string {
+    const url = new URL(location.href);
+    if (url.pathname.startsWith('/shorts/')) {
+        return url.pathname;
     }
+    return url.searchParams.get('v') ?? url.href;
 }
