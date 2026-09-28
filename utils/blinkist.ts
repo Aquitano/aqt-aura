@@ -24,13 +24,15 @@ export interface BlinkistBookContent {
     scrapedAt: number;
 }
 
-export const BLINKIST_INDEX_KEY = 'blinkist_books_index' as const;
-export const BLINKIST_BOOK_KEY_PREFIX = 'blinkist_book_content:' as const;
+const INDEX_KEY = 'local:blinkist_books_index';
+
+function bookKey(slug: string): `local:${string}` {
+    return `local:blinkist_book_content:${slug}`;
+}
 
 export async function getBlinkistBooksIndex(): Promise<BlinkistBookMeta[]> {
     try {
-        const stored = await browser.storage.local.get(BLINKIST_INDEX_KEY);
-        const index = stored[BLINKIST_INDEX_KEY];
+        const index = await storage.getItem<unknown>(INDEX_KEY);
         return Array.isArray(index) ? (index as BlinkistBookMeta[]) : [];
     } catch (e) {
         console.error('[AQT Aura] Failed to get Blinkist index:', e);
@@ -43,11 +45,10 @@ export async function getAllBlinkistBookContents(): Promise<BlinkistBookContent[
     if (index.length === 0) return [];
 
     try {
-        const keys = index.map((item) => `${BLINKIST_BOOK_KEY_PREFIX}${item.slug}`);
-        const stored = await browser.storage.local.get(keys);
-        return index
-            .map((item) => stored[`${BLINKIST_BOOK_KEY_PREFIX}${item.slug}`] as BlinkistBookContent | undefined)
-            .filter((content): content is BlinkistBookContent => Boolean(content));
+        const items = await storage.getItems(index.map((book) => bookKey(book.slug)));
+        return items
+            .map((item) => item.value as BlinkistBookContent | null)
+            .filter((content): content is BlinkistBookContent => content !== null);
     } catch (e) {
         console.error('[AQT Aura] Failed to load all Blinkist books:', e);
         return [];
@@ -56,9 +57,7 @@ export async function getAllBlinkistBookContents(): Promise<BlinkistBookContent[
 
 export async function getBlinkistBookContent(slug: string): Promise<BlinkistBookContent | null> {
     try {
-        const key = `${BLINKIST_BOOK_KEY_PREFIX}${slug}`;
-        const stored = await browser.storage.local.get(key);
-        return (stored[key] as BlinkistBookContent) || null;
+        return await storage.getItem<BlinkistBookContent>(bookKey(slug));
     } catch (e) {
         console.error(`[AQT Aura] Failed to get Blinkist book content for ${slug}:`, e);
         return null;
@@ -67,14 +66,7 @@ export async function getBlinkistBookContent(slug: string): Promise<BlinkistBook
 
 export async function saveBlinkistBookContent(slug: string, content: BlinkistBookContent): Promise<boolean> {
     try {
-        const key = `${BLINKIST_BOOK_KEY_PREFIX}${slug}`;
-        await browser.storage.local.set({ [key]: content });
-
-        // Update the index
-        const index = await getBlinkistBooksIndex();
-        const existingIndex = index.findIndex((item) => item.slug === slug);
-
-        const metaItem: BlinkistBookMeta = {
+        const meta: BlinkistBookMeta = {
             slug: content.slug,
             title: content.title,
             author: content.author,
@@ -83,17 +75,14 @@ export async function saveBlinkistBookContent(slug: string, content: BlinkistBoo
             scrapedChaptersCount: content.chapters.filter((c) => c.paragraphs.length > 0).length,
             scrapedAt: content.scrapedAt,
         };
-
-        if (existingIndex > -1) {
-            index[existingIndex] = metaItem;
-        } else {
-            index.push(metaItem);
-        }
-
-        // Sort by scrapedAt descending
+        const index = [meta, ...(await getBlinkistBooksIndex()).filter((book) => book.slug !== slug)];
         index.sort((a, b) => b.scrapedAt - a.scrapedAt);
 
-        await browser.storage.local.set({ [BLINKIST_INDEX_KEY]: index });
+        // One write for both keys, so a quota failure cannot leave the index out of sync with the content.
+        await storage.setItems([
+            { key: bookKey(slug), value: content },
+            { key: INDEX_KEY, value: index },
+        ]);
         return true;
     } catch (e) {
         // A quota failure here must not be swallowed: the caller reports success to the
@@ -105,14 +94,24 @@ export async function saveBlinkistBookContent(slug: string, content: BlinkistBoo
 
 export async function deleteBlinkistBook(slug: string): Promise<void> {
     try {
-        const key = `${BLINKIST_BOOK_KEY_PREFIX}${slug}`;
-        await browser.storage.local.remove(key);
-
+        await storage.removeItem(bookKey(slug));
         const index = await getBlinkistBooksIndex();
-        const updatedIndex = index.filter((item) => item.slug !== slug);
-
-        await browser.storage.local.set({ [BLINKIST_INDEX_KEY]: updatedIndex });
+        await storage.setItem(
+            INDEX_KEY,
+            index.filter((book) => book.slug !== slug),
+        );
     } catch (e) {
         console.error(`[AQT Aura] Failed to delete Blinkist book for ${slug}:`, e);
     }
+}
+
+/** Replaces the chapter with the same index, or inserts it, keeping chapters sorted by index. */
+export function upsertChapter(chapters: readonly BlinkistChapter[], chapter: BlinkistChapter): BlinkistChapter[] {
+    return [...chapters.filter((c) => c.index !== chapter.index), chapter].sort((a, b) => a.index - b.index);
+}
+
+/** 0-based indices in `0..total-1` that were never stored or were stored without any paragraphs. */
+export function findMissingChapters(chapters: readonly BlinkistChapter[], total: number): number[] {
+    const filled = new Set(chapters.filter((c) => c.paragraphs.length > 0).map((c) => c.index));
+    return Array.from({ length: total }, (_, index) => index).filter((index) => !filled.has(index));
 }

@@ -26,6 +26,10 @@ export const goodlibSettingsItem = storage.defineItem<GoodlibSettings>('local:go
     fallback: DEFAULT_GOODLIB_SETTINGS,
 });
 
+export const blinkistAutosaveItem = storage.defineItem<boolean>('local:blinkist_autosave_enabled', {
+    fallback: false,
+});
+
 // Earlier builds wrote these raw browser.storage keys. The time-limit keys carried a literal "local:"
 // prefix, so WXT addresses them as "local:local:...".
 const LEGACY_YOUTUBE_ELEMENTS = 'local:youtube_elements';

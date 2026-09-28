@@ -7,6 +7,7 @@ import {
     type BlinkistBookMeta,
     type BlinkistBookContent,
 } from '@/utils/blinkist';
+import { ScreenHeader } from './ScreenHeader';
 
 interface BlinkistScreenProps {
     readonly onBack: () => void;
@@ -118,15 +119,7 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
     if (loading) {
         return (
             <div className="screen-content">
-                <div className="sub-header">
-                    <button className="back-btn" onClick={onBack} type="button">
-                        <span aria-hidden="true" className="back-btn-icon">
-                            ←
-                        </span>
-                        <span>Back</span>
-                    </button>
-                    <h2>Blinkist Library</h2>
-                </div>
+                <ScreenHeader title="Blinkist Library" onBack={onBack} />
                 <div className="loading">Loading library...</div>
             </div>
         );
@@ -290,15 +283,7 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
     // --- Library Dashboard Mode ---
     return (
         <div className="screen-content fade-in">
-            <div className="sub-header">
-                <button className="back-btn" onClick={onBack} type="button">
-                    <span aria-hidden="true" className="back-btn-icon">
-                        ←
-                    </span>
-                    <span>Back</span>
-                </button>
-                <h2>Blinkist Library</h2>
-            </div>
+            <ScreenHeader title="Blinkist Library" onBack={onBack} />
 
             <div className="library-toolbar">
                 <p className="goodreads-description">
@@ -353,8 +338,8 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
                                         }}
                                     />
                                 ) : null}
-                                <div className="book-card-cover-fallback">
-                                    <span>📚</span>
+                                <div className="book-card-cover-fallback" aria-hidden="true">
+                                    <span>{book.title.charAt(0).toUpperCase()}</span>
                                 </div>
                             </div>
                             <div className="book-card-info">

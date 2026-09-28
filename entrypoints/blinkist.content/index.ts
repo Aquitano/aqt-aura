@@ -1,10 +1,29 @@
+import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import {
-    saveBlinkistBookContent,
+    findMissingChapters,
     getBlinkistBookContent,
+    saveBlinkistBookContent,
+    upsertChapter,
     type BlinkistBookContent,
-    type BlinkistChapter,
 } from '@/utils/blinkist';
+import { blinkistAutosaveItem } from '@/utils/storage';
+import {
+    extractChaptersFromPage,
+    getBookCoverUrl,
+    getBookDescription,
+    getBookSlug,
+    getChapterProgress,
+    isGenericTitle,
+    isSinglePageLayout,
+    navigateNext,
+    parseDocumentTitle,
+    type BookInfo,
+    type ChapterProgress,
+} from './scraper';
 import './style.css';
+
+const LIBRARY_CHECK_DELAY_MS = 1500;
+const AUTOSAVE_DELAY_MS = 10_000;
 
 export default defineContentScript({
     matches: [
@@ -19,513 +38,146 @@ export default defineContentScript({
     ],
     runAt: 'document_idle',
 
-    async main() {
-        const slug = await waitForValidSlug();
+    async main(ctx) {
+        const slug = await waitForValidSlug(ctx);
         if (!slug) return;
 
-        const isReader = window.location.pathname.includes('/reader/');
-
-        if (isReader) {
-            setupReaderScraper(slug);
+        if (window.location.pathname.includes('/reader/')) {
+            setupReaderScraper(ctx, slug);
         } else {
-            setupBookPageScraper(slug);
+            setupBookPageScraper(ctx, slug);
         }
     },
 });
 
-async function waitForValidSlug(timeoutMs: number = 10000): Promise<string | null> {
-    const start = Date.now();
-    while (Date.now() - start < timeoutMs) {
-        const slug = getBookSlug();
-        if (slug && !slug.toLowerCase().includes('blinkist')) {
-            return slug;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 200));
+// ctx timers are cleared on invalidation, so a pending sleep never resolves and whatever awaits it stops there.
+function sleep(ctx: ContentScriptContext, ms: number): Promise<void> {
+    return new Promise((resolve) => ctx.setTimeout(resolve, ms));
+}
+
+async function waitForValidSlug(ctx: ContentScriptContext, timeoutMs = 10_000): Promise<string | null> {
+    const deadline = Date.now() + timeoutMs;
+    let slug = readValidSlug();
+    while (!slug && Date.now() < deadline) {
+        await sleep(ctx, 200);
+        slug = readValidSlug();
     }
+    return slug;
+}
+
+// While the reader boots, the URL can briefly carry a generic "blinkist" slug instead of the book's.
+function readValidSlug(): string | null {
     const slug = getBookSlug();
-    if (slug && !slug.toLowerCase().includes('blinkist')) {
-        return slug;
-    }
-    return null;
+    return slug && !slug.toLowerCase().includes('blinkist') ? slug : null;
 }
 
-function getBookSlug(): string | null {
-    const path = window.location.pathname;
-    const readerMatch = path.match(/\/nc\/reader\/([^/]+)/);
-    if (readerMatch) {
-        return readerMatch[1];
+async function waitForBookInfo(ctx: ContentScriptContext, timeoutMs: number): Promise<BookInfo> {
+    const deadline = Date.now() + timeoutMs;
+    let info = parseDocumentTitle(document.title);
+    while (isGenericTitle(info.title) && Date.now() < deadline) {
+        await sleep(ctx, 500);
+        info = parseDocumentTitle(document.title);
     }
-    const bookMatch = path.match(/\/books\/([^/]+)/);
-    if (bookMatch) {
-        return bookMatch[1];
-    }
-    return null;
+    return info;
 }
 
-function getBookInfoFromDocumentTitle(): { title: string; author: string } {
-    const docTitle = document.title;
-    let title = '';
-    let author = '';
-
-    // Strip common prefixes
-    let cleaned = docTitle.replace(/^(?:Book Summary:|Summary of|Blink of|Blinkist Summary:)\s*/i, '');
-
-    // Split by | or - to remove the trailing "| Blinkist"
-    const parts = cleaned.split(/[-|]/);
-    cleaned = parts[0]?.trim() || cleaned;
-
-    // Match "Book Title by Author"
-    const byMatch = cleaned.match(/(.*?)\s+by\s+(.*)/i);
-    if (byMatch) {
-        title = byMatch[1]?.trim() || '';
-        author = byMatch[2]?.trim() || '';
-    } else {
-        title = cleaned.trim();
+async function loadOrCreateBook(slug: string, { title, author }: BookInfo): Promise<BlinkistBookContent> {
+    const coverUrl = getBookCoverUrl();
+    const description = getBookDescription();
+    const existing = await getBlinkistBookContent(slug);
+    if (!existing) {
+        return { slug, title, author, coverUrl, description, chapters: [], scrapedAt: Date.now() };
     }
-
-    if (!title) {
-        title = 'Unknown Book';
-    }
-
-    return { title, author };
-}
-
-function isGenericTitle(title: string): boolean {
-    const lower = title.toLowerCase();
-    return (
-        lower === 'blinkist' ||
-        lower === 'blinkist reader' ||
-        lower.includes('blinkist:') ||
-        lower.includes('big ideas in small') ||
-        lower.includes('serving you book insights') ||
-        lower.includes('book summaries') ||
-        lower === 'unknown book' ||
-        lower === ''
-    );
-}
-
-async function getValidBookInfo(timeoutMs: number = 10000): Promise<{ title: string; author: string }> {
-    const start = Date.now();
-    while (Date.now() - start < timeoutMs) {
-        const { title, author } = getBookInfoFromDocumentTitle();
-        if (title && !isGenericTitle(title)) {
-            return { title, author };
-        }
-        await new Promise((r) => setTimeout(r, 500));
-    }
-    return getBookInfoFromDocumentTitle();
-}
-
-function getBookCoverUrl(): string {
-    const ogImage = document.querySelector('meta[property="og:image"]');
-    if (ogImage && ogImage.getAttribute('content')) {
-        return ogImage.getAttribute('content') || '';
-    }
-    const img = document.querySelector('img[src*="cover"]');
-    if (img) {
-        return img.getAttribute('src') || '';
-    }
-    const img2 = document.querySelector('img[alt*="cover" i], img[class*="cover" i]');
-    if (img2) {
-        return img2.getAttribute('src') || '';
-    }
-    return '';
-}
-
-function getBookDescription(): string {
-    const ogDesc = document.querySelector('meta[property="og:description"]');
-    if (ogDesc && ogDesc.getAttribute('content')) {
-        return ogDesc.getAttribute('content') || '';
-    }
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc && metaDesc.getAttribute('content')) {
-        return metaDesc.getAttribute('content') || '';
-    }
-    return '';
-}
-
-function isSidebarOrNav(el: HTMLElement): boolean {
-    let curr: HTMLElement | null = el;
-    while (curr && curr !== document.body) {
-        const className = curr.className ? String(curr.className).toLowerCase() : '';
-        const id = curr.id ? String(curr.id).toLowerCase() : '';
-        const tagName = curr.tagName.toLowerCase();
-
-        if (
-            tagName === 'aside' ||
-            tagName === 'nav' ||
-            className.includes('sidebar') ||
-            className.includes('drawer') ||
-            className.includes('menu') ||
-            className.includes('navigation') ||
-            className.includes('settings') ||
-            className.includes('modal') ||
-            className.includes('sidebar-container') ||
-            id.includes('sidebar') ||
-            id.includes('drawer') ||
-            id.includes('menu') ||
-            id.includes('navigation') ||
-            curr.getAttribute('role') === 'navigation' ||
-            curr.getAttribute('role') === 'dialog'
-        ) {
-            return true;
-        }
-        curr = curr.parentElement;
-    }
-    return false;
-}
-
-function getSharedContainer(elements: HTMLElement[]): HTMLElement | null {
-    if (elements.length === 0) return null;
-    if (elements.length === 1) return elements[0].parentElement;
-
-    let ancestor = elements[0].parentElement;
-    while (ancestor && ancestor !== document.body) {
-        let allContained = true;
-        for (const el of elements) {
-            if (!ancestor.contains(el)) {
-                allContained = false;
-                break;
-            }
-        }
-        if (allContained) {
-            return ancestor;
-        }
-        ancestor = ancestor.parentElement;
-    }
-    return ancestor || document.body;
-}
-
-function getContentContainer(): HTMLElement {
-    const transcriptionComponents = Array.from(
-        document.querySelectorAll('[data-test-id="transcription-component"]'),
-    ) as HTMLElement[];
-
-    if (transcriptionComponents.length > 0) {
-        const shared = getSharedContainer(transcriptionComponents);
-        if (shared) return shared;
-    }
-
-    const selectors = [
-        '.reader__container__content',
-        '.reader__container',
-        'article',
-        'main',
-        '[class*="reader__container"]',
-        '[class*="reader-container"]',
-    ];
-    for (const sel of selectors) {
-        const el = document.querySelector(sel);
-        if (el) return el as HTMLElement;
-    }
-    return document.body;
-}
-
-function getChapterDividerSelector(container: HTMLElement): string {
-    if (container.querySelector('h4[class*="font-cera-pro"], h4')) {
-        return 'h4[class*="font-cera-pro"], h4';
-    }
-    if (container.querySelector('h3')) {
-        return 'h3';
-    }
-    if (container.querySelector('h1')) {
-        return 'h1';
-    }
-    return 'h2';
-}
-
-function extractChaptersFromPage(): BlinkistChapter[] {
-    const container = getContentContainer();
-
-    // Find all start time markers
-    const startTimeElements = Array.from(
-        container.querySelectorAll('[data-test-id="chapter-start-time"]'),
-    ) as HTMLElement[];
-
-    // If we have start time elements, we can extract chapters based on their wrappers
-    if (startTimeElements.length > 0) {
-        const chapters: BlinkistChapter[] = [];
-        let chapterIndex = 0;
-
-        for (const startTimeEl of startTimeElements) {
-            // Find the closest ancestor that contains transcription components
-            let wrapper: HTMLElement | null = startTimeEl.parentElement;
-            while (wrapper && wrapper !== container && wrapper !== document.body) {
-                if (wrapper.querySelector('[data-test-id="transcription-component"], p')) {
-                    break;
-                }
-                wrapper = wrapper.parentElement;
-            }
-            if (!wrapper) wrapper = startTimeEl.parentElement || container;
-
-            // Ignore if the wrapper itself is inside a sidebar/nav
-            if (isSidebarOrNav(wrapper)) {
-                continue;
-            }
-
-            // Extract the chapter title:
-            // Often there's an h4 (e.g. "Chapter 1 of 5") and/or an h2 (e.g. "Takeaway title")
-            const h4s = Array.from(wrapper.querySelectorAll('h4')).filter((el) => !isSidebarOrNav(el));
-            const h2s = Array.from(wrapper.querySelectorAll('h2')).filter((el) => !isSidebarOrNav(el));
-
-            const h4Text = h4s
-                .map((el) => el.textContent?.trim())
-                .filter(Boolean)
-                .join(' ');
-            const h2Text = h2s
-                .map((el) => el.textContent?.trim())
-                .filter(Boolean)
-                .join(' ');
-
-            let titleText = '';
-            if (h4Text && h2Text) {
-                if (h4Text.toLowerCase() === h2Text.toLowerCase()) {
-                    titleText = h4Text;
-                } else {
-                    titleText = `${h4Text}: ${h2Text}`;
-                }
-            } else {
-                titleText = h4Text || h2Text || `Chapter ${chapterIndex + 1}`;
-            }
-
-            // Extract paragraphs: elements with data-test-id="transcription-component" or p tags
-            const paragraphElements = Array.from(
-                wrapper.querySelectorAll('[data-test-id="transcription-component"], p'),
-            ) as HTMLElement[];
-
-            // Filter paragraphs that are not children of another paragraph element
-            const filteredParagraphs = paragraphElements.filter((el, index) => {
-                return !paragraphElements.some((otherEl, otherIdx) => otherIdx !== index && otherEl.contains(el));
-            });
-
-            const paragraphs: string[] = [];
-            for (const el of filteredParagraphs) {
-                if (isSidebarOrNav(el)) continue;
-
-                const text = el.textContent?.trim();
-                if (text && text.length > 0) {
-                    // Skip short buttons or indicators
-                    if (text.length < 15) {
-                        if (/^\d+\s*(of||\/)\s*\d+$/i.test(text)) continue;
-                        if (/audio/i.test(text)) continue;
-                    }
-                    // Avoid duplicating title in paragraphs if it matches exactly
-                    if (text === h4Text || text === h2Text || text === titleText) {
-                        continue;
-                    }
-                    if (!paragraphs.includes(text)) {
-                        paragraphs.push(text);
-                    }
-                }
-            }
-
-            chapters.push({
-                index: chapterIndex++,
-                title: titleText,
-                paragraphs,
-            });
-        }
-
-        if (chapters.length > 0) {
-            return chapters;
-        }
-    }
-
-    // Fallback: If no chapter-start-time markers, run a safer version of the selector-based scraper
-    const dividerSelector = getChapterDividerSelector(container);
-
-    const elements = Array.from(
-        container.querySelectorAll(`${dividerSelector}, h2, [data-test-id="transcription-component"], p`),
-    );
-
-    const filteredElements = elements.filter((el, index) => {
-        if (isSidebarOrNav(el as HTMLElement)) return false;
-        return !elements.some((otherEl, otherIdx) => otherIdx !== index && otherEl.contains(el));
-    }) as HTMLElement[];
-
-    const chapters: BlinkistChapter[] = [];
-    let currentChapter: BlinkistChapter | null = null;
-    let chapterIndex = 0;
-
-    const isDivider = (el: HTMLElement): boolean => {
-        return el.matches(dividerSelector);
+    return {
+        ...existing,
+        title: existing.title || title,
+        author: existing.author || author,
+        coverUrl: existing.coverUrl || coverUrl,
+        description: existing.description || description,
     };
-
-    for (const el of filteredElements) {
-        if (isDivider(el)) {
-            const titleText = el.textContent?.trim() || `Chapter ${chapterIndex + 1}`;
-            currentChapter = {
-                index: chapterIndex++,
-                title: titleText,
-                paragraphs: [],
-            };
-            chapters.push(currentChapter);
-        } else {
-            const text = el.textContent?.trim();
-            if (text && text.length > 0) {
-                if (text.length < 15) {
-                    if (/^\d+\s*(of||\/)\s*\d+$/i.test(text)) continue;
-                    if (/audio/i.test(text)) continue;
-                }
-
-                if (!currentChapter) {
-                    currentChapter = {
-                        index: chapterIndex++,
-                        title: 'Introduction',
-                        paragraphs: [],
-                    };
-                    chapters.push(currentChapter);
-                }
-
-                if (!currentChapter.paragraphs.includes(text)) {
-                    currentChapter.paragraphs.push(text);
-                }
-            }
-        }
-    }
-
-    return chapters;
 }
 
-function getChapterProgress(): { current: number; total: number } | null {
-    // 1. Look in progress/counter elements
-    const progressSelectors = [
-        '[class*="progress"]',
-        '[class*="Progress"]',
-        '[class*="counter"]',
-        '[class*="Counter"]',
-        '[class*="pagination"]',
-        '[class*="Pagination"]',
-        '[data-test-id*="progress"]',
-        '[data-test-id*="counter"]',
-        '[data-test-id*="pagination"]',
-    ];
-    for (const sel of progressSelectors) {
-        const el = document.querySelector(sel);
-        if (el && el.textContent) {
-            const match = el.textContent.match(/(\d+)\s*(?:of|\/)\s*(\d+)/i);
-            if (match) {
-                const current = parseInt(match[1], 10);
-                const total = parseInt(match[2], 10);
-                if (current > 0 && total > 0 && current <= total && total < 40) {
-                    return { current, total };
-                }
-            }
-        }
-    }
-
-    // 2. Scan text nodes in document
-    const textNodes = document.createNodeIterator(document.body, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = textNodes.nextNode())) {
-        const text = node.textContent?.trim() || '';
-        const match = text.match(/^(\d+)\s*(?:of|\/)\s*(\d+)$/i);
-        if (match) {
-            const current = parseInt(match[1], 10);
-            const total = parseInt(match[2], 10);
-            if (current > 0 && total > 0 && current <= total && total < 40) {
-                return { current, total };
-            }
-        }
-    }
-
-    return null;
+function describeCompletion(missing: number[], total: number): string {
+    if (missing.length === 0) return 'Success! Full summary stored.';
+    const blinkNumbers = missing.map((index) => index + 1);
+    return (
+        `Stored ${total - missing.length} of ${total} blinks. Missing: ${blinkNumbers.join(', ')}. ` +
+        `Go back to blink ${blinkNumbers[0]} and run again.`
+    );
 }
 
-function navigateNext() {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 39, bubbles: true }));
-
-    const nextButtons = Array.from(document.querySelectorAll('button, a, div[role="button"]'));
-    const nextBtn = nextButtons.find((el) => {
-        const text = el.textContent?.toLowerCase() || '';
-        const label = el.getAttribute('aria-label')?.toLowerCase() || '';
-        return text.includes('next') || label.includes('next') || text === '→' || text === '>';
-    }) as HTMLElement | undefined;
-
-    if (nextBtn) {
-        nextBtn.click();
-    }
-}
-
-let isScraping = false;
-
-function setupReaderScraper(slug: string) {
-    // Create UI Panel
-    const container = document.createElement('div');
-    container.id = 'aqt-aura-blinkist-panel';
-    container.className = 'aqt-panel expanded';
-
-    const header = document.createElement('div');
-    header.className = 'aqt-panel-header';
-    header.innerHTML = `
-        <span class="aqt-panel-title">AQT Aura Scraper</span>
-        <button class="aqt-toggle-btn" type="button">▼</button>
-    `;
-
-    const body = document.createElement('div');
-    body.className = 'aqt-panel-body';
-    body.innerHTML = `
-        <div class="aqt-status-text">Ready to extract summary.</div>
-        <div class="aqt-progress-container" style="display: none;">
-            <div class="aqt-progress-bar">
-                <div class="aqt-progress-fill" style="width: 0%;"></div>
+function createPanel(ctx: ContentScriptContext) {
+    const root = document.createElement('div');
+    root.id = 'aqt-aura-blinkist-panel';
+    root.className = 'aqt-panel expanded';
+    root.innerHTML = `
+        <div class="aqt-panel-header">
+            <span class="aqt-panel-title">AQT Aura Scraper</span>
+            <button class="aqt-toggle-btn" type="button">▼</button>
+        </div>
+        <div class="aqt-panel-body">
+            <div class="aqt-status-text">Ready to extract summary.</div>
+            <div class="aqt-progress-container" style="display: none;">
+                <div class="aqt-progress-bar">
+                    <div class="aqt-progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="aqt-progress-label">0%</div>
             </div>
-            <div class="aqt-progress-label">0%</div>
+            <div class="aqt-button-group">
+                <button class="aqt-action-btn aqt-scrape-btn" type="button">Auto-Scrape Book</button>
+                <button class="aqt-action-btn aqt-single-btn" type="button">Save Current Page</button>
+            </div>
+            <label class="aqt-checkbox-label">
+                <input type="checkbox" class="aqt-autosave-checkbox">
+                Auto-save on load (10s delay)
+            </label>
         </div>
-        <div class="aqt-button-group">
-            <button class="aqt-action-btn aqt-scrape-btn" type="button">Auto-Scrape Book</button>
-            <button class="aqt-action-btn aqt-single-btn" type="button">Save Current Page</button>
-        </div>
-        <label class="aqt-checkbox-label">
-            <input type="checkbox" class="aqt-autosave-checkbox">
-            Auto-save on load (10s delay)
-        </label>
     `;
+    document.body.appendChild(root);
+    ctx.onInvalidated(() => root.remove());
 
-    container.appendChild(header);
-    container.appendChild(body);
-    document.body.appendChild(container);
+    const toggleBtn = root.querySelector('.aqt-toggle-btn') as HTMLButtonElement;
+    const statusText = root.querySelector('.aqt-status-text') as HTMLDivElement;
+    const progressContainer = root.querySelector('.aqt-progress-container') as HTMLDivElement;
+    const progressFill = root.querySelector('.aqt-progress-fill') as HTMLDivElement;
+    const progressLabel = root.querySelector('.aqt-progress-label') as HTMLDivElement;
 
-    const toggleBtn = header.querySelector('.aqt-toggle-btn') as HTMLButtonElement;
-    toggleBtn.addEventListener('click', () => {
-        if (container.classList.contains('expanded')) {
-            container.classList.remove('expanded');
-            container.classList.add('collapsed');
-            toggleBtn.textContent = '▲';
-        } else {
-            container.classList.remove('collapsed');
-            container.classList.add('expanded');
-            toggleBtn.textContent = '▼';
-        }
+    ctx.addEventListener(toggleBtn, 'click', () => {
+        const collapsed = root.classList.toggle('collapsed');
+        root.classList.toggle('expanded', !collapsed);
+        toggleBtn.textContent = collapsed ? '▲' : '▼';
     });
 
-    const scrapeBtn = body.querySelector('.aqt-scrape-btn') as HTMLButtonElement;
-    const singleBtn = body.querySelector('.aqt-single-btn') as HTMLButtonElement;
-    const statusText = body.querySelector('.aqt-status-text') as HTMLDivElement;
-    const progressContainer = body.querySelector('.aqt-progress-container') as HTMLDivElement;
-    const progressFill = body.querySelector('.aqt-progress-fill') as HTMLDivElement;
-    const progressLabel = body.querySelector('.aqt-progress-label') as HTMLDivElement;
-
-    const autosaveCheckbox = body.querySelector('.aqt-autosave-checkbox') as HTMLInputElement;
-
-    const setStatus = (msg: string) => {
-        statusText.textContent = msg;
+    return {
+        scrapeBtn: root.querySelector('.aqt-scrape-btn') as HTMLButtonElement,
+        singleBtn: root.querySelector('.aqt-single-btn') as HTMLButtonElement,
+        autosaveCheckbox: root.querySelector('.aqt-autosave-checkbox') as HTMLInputElement,
+        setStatus: (msg: string) => {
+            statusText.textContent = msg;
+        },
+        updateProgress: (current: number, total: number) => {
+            progressContainer.style.display = 'block';
+            const percent = Math.round((current / total) * 100);
+            progressFill.style.width = `${percent}%`;
+            progressLabel.textContent = `${current} of ${total} (${percent}%)`;
+        },
     };
+}
 
-    const updateProgress = (current: number, total: number) => {
-        progressContainer.style.display = 'block';
-        const percent = Math.round((current / total) * 100);
-        progressFill.style.width = `${percent}%`;
-        progressLabel.textContent = `${current} of ${total} (${percent}%)`;
-    };
+function setupReaderScraper(ctx: ContentScriptContext, slug: string) {
+    const { scrapeBtn, singleBtn, autosaveCheckbox, setStatus, updateProgress } = createPanel(ctx);
+    // Each auto-scrape gets its own id so a loop from a stopped run cannot resume when a new one starts.
+    let activeRun = 0;
+    let runCount = 0;
+
+    ctx.onInvalidated(() => {
+        activeRun = 0;
+    });
 
     const savePage = async (): Promise<boolean> => {
         try {
-            const pageContainer = getContentContainer();
             const progress = getChapterProgress();
-            const h4Count = pageContainer.querySelectorAll('h4[class*="font-cera-pro"], h4').length;
-            const isSinglePage = !progress || progress.total <= 1 || h4Count > 1;
-
+            const isSinglePage = isSinglePageLayout(progress);
             const chapters = extractChaptersFromPage();
 
             if (chapters.length === 0) {
@@ -533,53 +185,19 @@ function setupReaderScraper(slug: string) {
                 return false;
             }
 
-            const existingBook = await getBlinkistBookContent(slug);
-            const { title, author } = await getValidBookInfo(10000);
-            const coverUrl = getBookCoverUrl();
-            const description = getBookDescription();
-
-            const bookContent: BlinkistBookContent = existingBook || {
-                slug,
-                title,
-                author,
-                coverUrl,
-                description,
-                chapters: [],
-                scrapedAt: Date.now(),
-            };
-
-            bookContent.title = bookContent.title || title;
-            bookContent.author = bookContent.author || author;
-            bookContent.coverUrl = bookContent.coverUrl || coverUrl;
-            bookContent.description = bookContent.description || description;
-
+            const book = await loadOrCreateBook(slug, await waitForBookInfo(ctx, 10_000));
             if (isSinglePage) {
-                bookContent.chapters = chapters;
-            } else if (progress && progress.total > 1 && chapters.length === 1) {
-                const currentIdx = progress.current - 1;
-                chapters[0].index = currentIdx;
-
-                const existingChIndex = bookContent.chapters.findIndex((c) => c.index === currentIdx);
-                if (existingChIndex > -1) {
-                    bookContent.chapters[existingChIndex] = chapters[0];
-                } else {
-                    bookContent.chapters.push(chapters[0]);
-                }
+                book.chapters = chapters;
+            } else if (progress && chapters.length === 1) {
+                book.chapters = upsertChapter(book.chapters, { ...chapters[0], index: progress.current - 1 });
             } else {
-                for (const newCh of chapters) {
-                    const existingChIndex = bookContent.chapters.findIndex((c) => c.index === newCh.index);
-                    if (existingChIndex > -1) {
-                        bookContent.chapters[existingChIndex] = newCh;
-                    } else {
-                        bookContent.chapters.push(newCh);
-                    }
+                for (const chapter of chapters) {
+                    book.chapters = upsertChapter(book.chapters, chapter);
                 }
             }
+            book.scrapedAt = Date.now();
 
-            bookContent.chapters.sort((a, b) => a.index - b.index);
-
-            bookContent.scrapedAt = Date.now();
-            const saved = await saveBlinkistBookContent(slug, bookContent);
+            const saved = await saveBlinkistBookContent(slug, book);
             if (!saved) {
                 setStatus('Save failed (storage quota?). Nothing was stored.');
                 return false;
@@ -587,13 +205,10 @@ function setupReaderScraper(slug: string) {
 
             if (isSinglePage) {
                 setStatus(`Saved ${chapters.length} chapters.`);
-                updateProgress(bookContent.chapters.length, bookContent.chapters.length);
-            } else if (progress) {
-                setStatus(`Saved: "${chapters[0].title}"`);
-                updateProgress(bookContent.chapters.length, progress.total);
+                updateProgress(book.chapters.length, book.chapters.length);
             } else {
                 setStatus(`Saved: "${chapters[0].title}"`);
-                updateProgress(bookContent.chapters.length, bookContent.chapters.length);
+                updateProgress(book.chapters.length, progress?.total ?? book.chapters.length);
             }
             return true;
         } catch (err) {
@@ -603,230 +218,167 @@ function setupReaderScraper(slug: string) {
         }
     };
 
-    singleBtn.addEventListener('click', () => {
-        void savePage();
-    });
+    const waitForNextBlink = async (run: number, previous: ChapterProgress, previousTitle: string) => {
+        for (let i = 0; i < 25; i++) {
+            await sleep(ctx, 150);
+            if (activeRun !== run) return false;
+
+            const progress = getChapterProgress();
+            if (!progress) continue;
+            if (progress.current !== previous.current) return true;
+
+            const chapters = extractChaptersFromPage();
+            if (chapters.length > 0 && chapters[0].title !== previousTitle) return true;
+        }
+        return false;
+    };
+
+    const scrapeAllBlinks = async (run: number) => {
+        const book = await loadOrCreateBook(slug, await waitForBookInfo(ctx, 10_000));
+        let consecutiveErrors = 0;
+        let consecutiveStalls = 0;
+
+        while (activeRun === run) {
+            const progress = getChapterProgress();
+            const chapters = extractChaptersFromPage();
+
+            if (!progress || chapters.length === 0) {
+                consecutiveErrors++;
+                if (consecutiveErrors > 10) {
+                    throw new Error('Reader content not loading. Are you logged in?');
+                }
+                setStatus(`Waiting for content... (${consecutiveErrors}/10)`);
+                await sleep(ctx, 400);
+                continue;
+            }
+            consecutiveErrors = 0;
+
+            const chapter = { ...chapters[0], index: progress.current - 1 };
+            book.chapters = upsertChapter(book.chapters, chapter);
+            book.scrapedAt = Date.now();
+
+            const saved = await saveBlinkistBookContent(slug, book);
+            if (!saved) {
+                setStatus('Save failed (storage quota?). Stopping.');
+                return;
+            }
+
+            const missing = findMissingChapters(book.chapters, progress.total);
+            updateProgress(progress.total - missing.length, progress.total);
+
+            if (missing.length === 0 || progress.current === progress.total) {
+                setStatus(describeCompletion(missing, progress.total));
+                return;
+            }
+            setStatus(`Scraped blink ${progress.current} of ${progress.total}`);
+
+            navigateNext();
+            if (await waitForNextBlink(run, progress, chapter.title)) {
+                consecutiveStalls = 0;
+            } else if (activeRun === run) {
+                // The reader ignored navigateNext. Content is still present, so consecutiveErrors never
+                // trips and the same blink would be re-saved forever without this limit.
+                consecutiveStalls++;
+                if (consecutiveStalls >= 3) {
+                    setStatus(`Stopped: reader did not advance past blink ${progress.current}.`);
+                    return;
+                }
+                navigateNext();
+            }
+        }
+    };
+
+    const resetScrapeButton = () => {
+        scrapeBtn.textContent = 'Auto-Scrape Book';
+        scrapeBtn.style.backgroundColor = '';
+        singleBtn.disabled = false;
+    };
 
     const runAutoScrape = async () => {
-        if (isScraping) {
-            isScraping = false;
-            scrapeBtn.textContent = 'Auto-Scrape Book';
+        if (activeRun) {
+            activeRun = 0;
+            resetScrapeButton();
             setStatus('Scraping stopped.');
             return;
         }
 
-        isScraping = true;
+        const run = ++runCount;
+        activeRun = run;
         scrapeBtn.textContent = 'Stop Scraping';
         scrapeBtn.style.backgroundColor = '#d93838';
         singleBtn.disabled = true;
 
         try {
-            const pageContainer = getContentContainer();
-            const progress = getChapterProgress();
-            const h4Count = pageContainer.querySelectorAll('h4[class*="font-cera-pro"], h4').length;
-            const isSinglePage = !progress || progress.total <= 1 || h4Count > 1;
-
-            if (isSinglePage) {
+            if (isSinglePageLayout(getChapterProgress())) {
                 setStatus('Extracting continuous/single-page layout...');
-                await new Promise((r) => setTimeout(r, 500));
-                const saved = await savePage();
-                if (saved) {
+                await sleep(ctx, 500);
+                if (await savePage()) {
                     setStatus('Success! Full summary stored.');
                 }
             } else {
-                const existingBook = await getBlinkistBookContent(slug);
-                const { title, author } = await getValidBookInfo(10000);
-                const coverUrl = getBookCoverUrl();
-                const description = getBookDescription();
-
-                const bookContent: BlinkistBookContent = existingBook || {
-                    slug,
-                    title,
-                    author,
-                    coverUrl,
-                    description,
-                    chapters: [],
-                    scrapedAt: Date.now(),
-                };
-
-                bookContent.title = bookContent.title || title;
-                bookContent.author = bookContent.author || author;
-                bookContent.coverUrl = bookContent.coverUrl || coverUrl;
-                bookContent.description = bookContent.description || description;
-
-                let consecutiveErrors = 0;
-                let consecutiveStalls = 0;
-
-                while (isScraping) {
-                    const currentProgress = getChapterProgress();
-                    const chapters = extractChaptersFromPage();
-
-                    if (!currentProgress || chapters.length === 0) {
-                        consecutiveErrors++;
-                        if (consecutiveErrors > 10) {
-                            throw new Error('Reader content not loading. Are you logged in?');
-                        }
-                        setStatus(`Waiting for content... (${consecutiveErrors}/10)`);
-                        await new Promise((r) => setTimeout(r, 400));
-                        continue;
-                    }
-                    consecutiveErrors = 0;
-
-                    const currentIdx = currentProgress.current - 1;
-                    const totalChapters = currentProgress.total;
-
-                    const currentChapter = chapters[0];
-                    currentChapter.index = currentIdx;
-
-                    const existingChIndex = bookContent.chapters.findIndex((c) => c.index === currentIdx);
-                    if (existingChIndex > -1) {
-                        bookContent.chapters[existingChIndex] = currentChapter;
-                    } else {
-                        bookContent.chapters.push(currentChapter);
-                    }
-
-                    bookContent.scrapedAt = Date.now();
-                    const saved = await saveBlinkistBookContent(slug, bookContent);
-                    if (!saved) {
-                        setStatus('Save failed (storage quota?). Stopping.');
-                        break;
-                    }
-
-                    updateProgress(bookContent.chapters.length, totalChapters);
-                    setStatus(`Scraped blink ${currentProgress.current} of ${totalChapters}`);
-
-                    const isFinished =
-                        bookContent.chapters.length >= totalChapters &&
-                        bookContent.chapters.every((c) => c.paragraphs.length > 0);
-
-                    if (isFinished || currentProgress.current === totalChapters) {
-                        setStatus('Success! Full summary stored.');
-                        break;
-                    }
-
-                    // Navigate Next
-                    navigateNext();
-
-                    // Wait for DOM to load next chapter
-                    let changed = false;
-                    for (let i = 0; i < 25; i++) {
-                        await new Promise((r) => setTimeout(r, 150));
-                        if (!isScraping) break;
-                        const newProgress = getChapterProgress();
-                        const newChapters = extractChaptersFromPage();
-                        if (
-                            newProgress &&
-                            (newProgress.current !== currentProgress.current ||
-                                (newChapters.length > 0 && newChapters[0].title !== currentChapter.title))
-                        ) {
-                            changed = true;
-                            break;
-                        }
-                    }
-
-                    if (changed) {
-                        consecutiveStalls = 0;
-                    } else if (isScraping) {
-                        // navigateNext stalled: the reader did not advance and the page
-                        // still shows the same blink. Without this guard the loop would
-                        // re-save the same blink forever (consecutiveErrors never trips,
-                        // since content is present).
-                        consecutiveStalls++;
-                        if (consecutiveStalls >= 3) {
-                            setStatus(`Stopped: reader did not advance past blink ${currentProgress.current}.`);
-                            break;
-                        }
-                        navigateNext();
-                    }
-                }
+                await scrapeAllBlinks(run);
             }
         } catch (err) {
             console.error('[AQT Scraper] Error:', err);
             const msg = err instanceof Error ? err.message : String(err);
             setStatus(`Failed: ${msg}`);
         } finally {
-            isScraping = false;
-            scrapeBtn.textContent = 'Auto-Scrape Book';
-            scrapeBtn.style.backgroundColor = '';
-            singleBtn.disabled = false;
+            if (activeRun === run) {
+                activeRun = 0;
+                resetScrapeButton();
+            }
         }
     };
 
-    scrapeBtn.addEventListener('click', () => {
+    ctx.addEventListener(singleBtn, 'click', () => {
+        void savePage();
+    });
+    ctx.addEventListener(scrapeBtn, 'click', () => {
         void runAutoScrape();
     });
 
-    // Check storage and handle autosave preferences on load
-    setTimeout(async () => {
+    ctx.setTimeout(async () => {
         try {
-            const stored = await browser.storage.local.get('blinkist_autosave_enabled');
-            const autosaveEnabled = stored.blinkist_autosave_enabled === true;
-            if (autosaveCheckbox) {
-                autosaveCheckbox.checked = autosaveEnabled;
-            }
-
-            // Listen for checkbox changes
-            autosaveCheckbox.addEventListener('change', async () => {
-                await browser.storage.local.set({ blinkist_autosave_enabled: autosaveCheckbox.checked });
+            const autosaveEnabled = await blinkistAutosaveItem.getValue();
+            autosaveCheckbox.checked = autosaveEnabled;
+            ctx.addEventListener(autosaveCheckbox, 'change', () => {
+                void blinkistAutosaveItem.setValue(autosaveCheckbox.checked);
             });
 
-            const existingBook = await getBlinkistBookContent(slug);
-            if (existingBook && existingBook.chapters && existingBook.chapters.length > 0) {
-                setStatus(`Saved summary loaded (${existingBook.chapters.length} blinks).`);
-            } else {
+            const savedBlinks = (await getBlinkistBookContent(slug))?.chapters.length ?? 0;
+            if (savedBlinks > 0) {
+                setStatus(`Saved summary loaded (${savedBlinks} blinks).`);
+                return;
+            }
+            if (!autosaveEnabled) {
                 setStatus('Ready to save summary.');
+                return;
             }
 
-            // If auto-save is enabled and the book is not saved yet, trigger save after delay (e.g. 10 seconds total)
-            if (autosaveEnabled) {
-                const hasExisting = existingBook && existingBook.chapters && existingBook.chapters.length > 0;
-                if (!hasExisting) {
-                    setStatus('Auto-save active. Waiting 10s for reader metadata to settle...');
-                    setTimeout(async () => {
-                        setStatus('Auto-saving summary...');
-                        await savePage();
-                    }, 8500); // 1.5s already passed, wait another 8.5s to make it 10s total
-                }
-            }
+            setStatus('Auto-save active. Waiting 10s for reader metadata to settle...');
+            ctx.setTimeout(() => {
+                setStatus('Auto-saving summary...');
+                void savePage();
+            }, AUTOSAVE_DELAY_MS - LIBRARY_CHECK_DELAY_MS);
         } catch (e) {
             console.error('[AQT Scraper] Error checking library status:', e);
             setStatus('Ready to save summary.');
         }
-    }, 1500);
+    }, LIBRARY_CHECK_DELAY_MS);
 }
 
-function setupBookPageScraper(slug: string) {
-    // Optionally save book detail page metadata
-    setTimeout(async () => {
+function setupBookPageScraper(ctx: ContentScriptContext, slug: string) {
+    ctx.setTimeout(async () => {
         try {
-            const stored = await browser.storage.local.get('blinkist_autosave_enabled');
-            const autosaveEnabled = stored.blinkist_autosave_enabled === true;
-            if (!autosaveEnabled) return;
+            if (!(await blinkistAutosaveItem.getValue())) return;
 
-            const { title, author } = await getValidBookInfo(5000);
-            if (!title || isGenericTitle(title)) return;
+            const info = await waitForBookInfo(ctx, 5000);
+            if (isGenericTitle(info.title)) return;
 
-            const coverUrl = getBookCoverUrl();
-            const description = getBookDescription();
-
-            const existingBook = await getBlinkistBookContent(slug);
-            const bookContent: BlinkistBookContent = existingBook || {
-                slug,
-                title,
-                author,
-                coverUrl,
-                description,
-                chapters: [],
-                scrapedAt: Date.now(),
-            };
-
-            bookContent.title = bookContent.title || title;
-            bookContent.author = bookContent.author || author;
-            bookContent.coverUrl = bookContent.coverUrl || coverUrl;
-            bookContent.description = bookContent.description || description;
-
-            await saveBlinkistBookContent(slug, bookContent);
-            console.log(`[AQT Scraper] Pre-saved book metadata for ${title}`);
+            const saved = await saveBlinkistBookContent(slug, await loadOrCreateBook(slug, info));
+            if (saved) {
+                console.log(`[AQT Scraper] Pre-saved book metadata for ${info.title}`);
+            }
         } catch (e) {
             console.error('[AQT Scraper] Failed to save metadata:', e);
         }
