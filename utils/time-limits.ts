@@ -4,17 +4,22 @@ export interface TimeLimit {
     minutes: number;
 }
 
-export interface DailyUsage {
-    [domain: string]: number;
+export interface UsageLedger {
+    /** Local calendar day (YYYY-MM-DD) the minutes belong to. */
+    date: string;
+    minutes: Record<string, number>;
 }
 
-export const TIME_LIMITS_KEY = 'local:time_limits';
-export const DAILY_USAGE_KEY = 'local:daily_usage';
-export const LAST_RESET_DATE_KEY = 'local:last_reset_date';
+export interface TrackingCursor {
+    at: number;
+    domain: string;
+}
 
-/**
- * Normalizes a domain for matching (strips www., lowercases).
- */
+export const TRACKING_PERIOD_MINUTES = 0.5;
+
+// A longer gap between two ticks means the machine slept or the browser was closed, not usage.
+const MAX_CREDITED_GAP_MS = 2 * 60_000;
+
 export function normalizeDomain(domain: string): string {
     return domain
         .trim()
@@ -22,25 +27,61 @@ export function normalizeDomain(domain: string): string {
         .replace(/^www\./, '');
 }
 
-/**
- * Checks if visitedDomain matches or is a subdomain of limitDomain.
- */
-export function matchesDomain(visitedDomain: string, limitDomain: string): boolean {
-    const normalizedVisited = normalizeDomain(visitedDomain);
-    const normalizedLimit = normalizeDomain(limitDomain);
-
-    return normalizedVisited === normalizedLimit || normalizedVisited.endsWith(`.${normalizedLimit}`);
+/** True if `hostname` is `limitDomain` or one of its subdomains. */
+export function matchesDomain(hostname: string, limitDomain: string): boolean {
+    const visited = normalizeDomain(hostname);
+    const limit = normalizeDomain(limitDomain);
+    return visited === limit || visited.endsWith(`.${limit}`);
 }
 
 export function getDomainFromUrl(url: string): string | null {
     try {
-        const u = new URL(url);
-        return normalizeDomain(u.hostname);
+        const { protocol, hostname } = new URL(url);
+        if (protocol !== 'http:' && protocol !== 'https:') return null;
+        return normalizeDomain(hostname);
     } catch {
         return null;
     }
 }
 
-export function getTodayDateString(): string {
-    return new Date().toLocaleDateString();
+/** Accepts "reddit.com", "www.Reddit.com" or a full URL; returns the bare domain or null. */
+export function parseDomainInput(input: string): string | null {
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+
+    const domain = getDomainFromUrl(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
+    return domain?.includes('.') ? domain : null;
+}
+
+export function localDateKey(date: Date = new Date()): string {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}`;
+}
+
+export function findLimit(limits: readonly TimeLimit[], hostname: string): TimeLimit | undefined {
+    return limits.find((limit) => matchesDomain(hostname, limit.domain));
+}
+
+export function usedMinutes(ledger: UsageLedger, domain: string, today: string = localDateKey()): number {
+    return ledger.date === today ? (ledger.minutes[domain] ?? 0) : 0;
+}
+
+export function isOverLimit(ledger: UsageLedger, limit: TimeLimit, today: string = localDateKey()): boolean {
+    return usedMinutes(ledger, limit.domain, today) >= limit.minutes;
+}
+
+/** Credits the time since `cursor` to the cursor's domain, starting a fresh ledger on a new day. */
+export function recordUsage(ledger: UsageLedger, cursor: TrackingCursor | null, now: number): UsageLedger {
+    const today = localDateKey(new Date(now));
+    const minutes = ledger.date === today ? { ...ledger.minutes } : {};
+
+    if (cursor) {
+        const elapsed = now - cursor.at;
+        if (elapsed > 0 && elapsed <= MAX_CREDITED_GAP_MS) {
+            minutes[cursor.domain] = (minutes[cursor.domain] ?? 0) + elapsed / 60_000;
+        }
+    }
+
+    return { date: today, minutes };
 }

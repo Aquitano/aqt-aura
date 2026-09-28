@@ -1,17 +1,28 @@
 import { MediaSuppressor } from '@/utils/media-suppressor';
+import { timeLimitsItem, usageItem } from '@/utils/storage';
+import { findLimit, isOverLimit, normalizeDomain } from '@/utils/time-limits';
 
 export default defineContentScript({
     matches: ['*://*/*'],
-    cssInjectionMode: 'ui',
 
     async main(ctx) {
-        let ui: Awaited<ReturnType<typeof createShadowRootUi>> | null = null;
+        const hostname = normalizeDomain(location.hostname);
         const suppressor = new MediaSuppressor();
+        let ui: ShadowRootContentScriptUi<void> | null = null;
+        let blocked = false;
 
-        const mountOverlay = async () => {
-            if (ui) return;
+        const setBlocked = async (next: boolean) => {
+            if (next === blocked) return;
+            blocked = next;
 
-            ui = await createShadowRootUi(ctx, {
+            if (!blocked) {
+                suppressor.stop();
+                ui?.remove();
+                ui = null;
+                return;
+            }
+
+            const created = await createShadowRootUi(ctx, {
                 name: 'aqt-overlay',
                 position: 'modal',
                 zIndex: 2147483647,
@@ -19,6 +30,10 @@ export default defineContentScript({
                     container.append(buildOverlay());
                 },
             });
+            // The limit may have been lifted, or re-applied, while the UI was being created.
+            if (!blocked || ui) return;
+
+            ui = created;
             ui.mount();
 
             // The <div> alone enforces nothing: on YouTube etc. audio keeps playing
@@ -27,21 +42,29 @@ export default defineContentScript({
             suppressor.start();
         };
 
-        const removeOverlay = () => {
-            suppressor.stop();
-            if (ui) {
-                ui.remove();
-                ui = null;
-            }
+        let [limits, usage] = await Promise.all([timeLimitsItem.getValue(), usageItem.getValue()]);
+
+        const update = () => {
+            const limit = findLimit(limits, hostname);
+            void setBlocked(limit !== undefined && isOverLimit(usage, limit));
         };
 
-        browser.runtime.onMessage.addListener((message) => {
-            if (message?.type === 'SHOW_BLOCK_OVERLAY') {
-                void mountOverlay();
-            } else if (message?.type === 'HIDE_BLOCK_OVERLAY') {
-                removeOverlay();
-            }
+        const unwatchLimits = timeLimitsItem.watch((value) => {
+            limits = value;
+            update();
         });
+        const unwatchUsage = usageItem.watch((value) => {
+            usage = value;
+            update();
+        });
+
+        ctx.onInvalidated(() => {
+            unwatchLimits();
+            unwatchUsage();
+            suppressor.stop();
+        });
+
+        update();
     },
 });
 

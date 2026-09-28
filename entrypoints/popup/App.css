@@ -629,6 +629,12 @@ input:checked + .slider::before {
     align-items: stretch;
 }
 
+.form-error {
+    margin: 0;
+    color: var(--danger);
+    font-size: 0.82rem;
+}
+
 .input-field-compact {
     max-width: 120px;
 }

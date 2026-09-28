@@ -3,7 +3,7 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
     modules: ['@wxt-dev/module-react'],
     manifest: {
-        permissions: ['storage', 'unlimitedStorage', 'tabs'],
+        permissions: ['storage', 'unlimitedStorage', 'tabs', 'alarms'],
         host_permissions: [
             '*://www.youtube.com/*',
             '*://m.youtube.com/*',
