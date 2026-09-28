@@ -15,27 +15,20 @@ const PARAGRAPH_SELECTOR = '[data-test-id="transcription-component"], p';
 
 export function getBookSlug(): string | null {
     const path = window.location.pathname;
-    const readerMatch = path.match(/\/nc\/reader\/([^/]+)/);
-    if (readerMatch) {
-        return readerMatch[1];
-    }
-    const bookMatch = path.match(/\/books\/([^/]+)/);
-    if (bookMatch) {
-        return bookMatch[1];
-    }
-    return null;
+    return path.match(/\/nc\/reader\/([^/]+)/)?.[1] ?? path.match(/\/books\/([^/]+)/)?.[1] ?? null;
 }
 
 export function parseDocumentTitle(docTitle: string): BookInfo {
     const withoutPrefix = docTitle.replace(/^(?:Book Summary:|Summary of|Blink of|Blinkist Summary:)\s*/i, '');
     // Cuts the "| Blinkist" / "- Blinkist" site suffix.
-    const cleaned = withoutPrefix.split(/[-|]/)[0].trim() || withoutPrefix;
+    const cleaned = withoutPrefix.split(/[-|]/)[0]?.trim() || withoutPrefix;
 
     const byMatch = cleaned.match(/(.*?)\s+by\s+(.*)/i);
     if (!byMatch) {
         return { title: cleaned.trim() || 'Unknown Book', author: '' };
     }
-    return { title: byMatch[1].trim() || 'Unknown Book', author: byMatch[2].trim() };
+    const [, title = '', author = ''] = byMatch;
+    return { title: title.trim() || 'Unknown Book', author: author.trim() };
 }
 
 export function isGenericTitle(title: string): boolean {
@@ -102,12 +95,13 @@ function isSidebarOrNav(el: HTMLElement): boolean {
 }
 
 function getSharedContainer(elements: HTMLElement[]): HTMLElement | null {
-    if (elements.length === 0) return null;
-    if (elements.length === 1) return elements[0].parentElement;
+    const [first] = elements;
+    if (!first) return null;
+    if (elements.length === 1) return first.parentElement;
 
     const containsAll = (ancestor: HTMLElement) => elements.every((el) => ancestor.contains(el));
 
-    let ancestor = elements[0].parentElement;
+    let ancestor = first.parentElement;
     while (ancestor && ancestor !== document.body) {
         if (containsAll(ancestor)) {
             return ancestor;
@@ -294,8 +288,8 @@ export function getChapterProgress(): ChapterProgress | null {
 
 function toProgress(match: RegExpMatchArray | null | undefined): ChapterProgress | null {
     if (!match) return null;
-    const current = parseInt(match[1], 10);
-    const total = parseInt(match[2], 10);
+    const current = Number.parseInt(match[1] ?? '', 10);
+    const total = Number.parseInt(match[2] ?? '', 10);
     // Blink counts stay small; larger totals come from other "n of m" text on the page.
     return current > 0 && total > 0 && current <= total && total < 40 ? { current, total } : null;
 }

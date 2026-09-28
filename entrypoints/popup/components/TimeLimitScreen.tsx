@@ -15,7 +15,7 @@ export function TimeLimitScreen({ onBack }: TimeLimitScreenProps) {
     const [newLimit, setNewLimit] = useState('');
     const [error, setError] = useState('');
 
-    const handleAdd = (e: React.FormEvent) => {
+    const handleAdd = (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
 
         const domain = parseDomainInput(newDomain);

@@ -179,8 +179,9 @@ function setupReaderScraper(ctx: ContentScriptContext, slug: string) {
             const progress = getChapterProgress();
             const isSinglePage = isSinglePageLayout(progress);
             const chapters = extractChaptersFromPage();
+            const [firstChapter] = chapters;
 
-            if (chapters.length === 0) {
+            if (!firstChapter) {
                 setStatus('No content found on current page.');
                 return false;
             }
@@ -189,7 +190,7 @@ function setupReaderScraper(ctx: ContentScriptContext, slug: string) {
             if (isSinglePage) {
                 book.chapters = chapters;
             } else if (progress && chapters.length === 1) {
-                book.chapters = upsertChapter(book.chapters, { ...chapters[0], index: progress.current - 1 });
+                book.chapters = upsertChapter(book.chapters, { ...firstChapter, index: progress.current - 1 });
             } else {
                 for (const chapter of chapters) {
                     book.chapters = upsertChapter(book.chapters, chapter);
@@ -207,7 +208,7 @@ function setupReaderScraper(ctx: ContentScriptContext, slug: string) {
                 setStatus(`Saved ${chapters.length} chapters.`);
                 updateProgress(book.chapters.length, book.chapters.length);
             } else {
-                setStatus(`Saved: "${chapters[0].title}"`);
+                setStatus(`Saved: "${firstChapter.title}"`);
                 updateProgress(book.chapters.length, progress?.total ?? book.chapters.length);
             }
             return true;
@@ -227,8 +228,8 @@ function setupReaderScraper(ctx: ContentScriptContext, slug: string) {
             if (!progress) continue;
             if (progress.current !== previous.current) return true;
 
-            const chapters = extractChaptersFromPage();
-            if (chapters.length > 0 && chapters[0].title !== previousTitle) return true;
+            const [chapter] = extractChaptersFromPage();
+            if (chapter && chapter.title !== previousTitle) return true;
         }
         return false;
     };
@@ -240,9 +241,9 @@ function setupReaderScraper(ctx: ContentScriptContext, slug: string) {
 
         while (activeRun === run) {
             const progress = getChapterProgress();
-            const chapters = extractChaptersFromPage();
+            const [pageChapter] = extractChaptersFromPage();
 
-            if (!progress || chapters.length === 0) {
+            if (!progress || !pageChapter) {
                 consecutiveErrors++;
                 if (consecutiveErrors > 10) {
                     throw new Error('Reader content not loading. Are you logged in?');
@@ -253,7 +254,7 @@ function setupReaderScraper(ctx: ContentScriptContext, slug: string) {
             }
             consecutiveErrors = 0;
 
-            const chapter = { ...chapters[0], index: progress.current - 1 };
+            const chapter = { ...pageChapter, index: progress.current - 1 };
             book.chapters = upsertChapter(book.chapters, chapter);
             book.scrapedAt = Date.now();
 
