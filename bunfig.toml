@@ -1,0 +1,3 @@
+[install]
+# Wait a day before installing new releases; compromised versions are usually pulled by then.
+minimumReleaseAge = 86400

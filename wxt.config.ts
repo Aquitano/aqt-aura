@@ -7,6 +7,5 @@ export default defineConfig({
         permissions: ['storage', 'unlimitedStorage', 'tabs', 'alarms'],
         name: 'AQT Aura',
         description: 'AQT Aura - Reclaim your digital space.',
-        version: '1.0.0',
     },
 });
