@@ -15,6 +15,9 @@ const SLIDER_CSS_ID = 'aqt-slider-css';
 const MENU_HIDE_DELAY_MS = 300;
 const MENU_TRANSITION_MS = 200;
 
+const INJECT_RETRY_INTERVAL_MS = 1000;
+const MAX_INJECT_RETRY_ATTEMPTS = 30;
+
 const SLIDER_CSS = `
     .aqt-speed-slider {
         -webkit-appearance: none;
@@ -49,6 +52,7 @@ export class OverlayManager {
     private menuTimeout: ReturnType<typeof setTimeout> | undefined;
     private controlsObserver: MutationObserver | null = null;
     private injectRetryInterval: ReturnType<typeof setInterval> | null = null;
+    private injectRetryAttempts = 0;
     private navigationListener: (() => void) | null = null;
     private readonly syncedVideos = new WeakSet<HTMLVideoElement>();
 
@@ -390,8 +394,19 @@ export class OverlayManager {
 
         tryAttach();
 
+        // Bound the poll: on pages that never render a player, destroy() is never
+        // called, so without a cap this 1s interval would run for the tab's lifetime.
         if (this.injectRetryInterval === null && !safeQuerySelector('.ytp-right-controls')) {
-            this.injectRetryInterval = setInterval(tryAttach, 1000);
+            this.injectRetryAttempts = 0;
+            this.injectRetryInterval = setInterval(() => {
+                this.injectRetryAttempts++;
+                tryAttach();
+
+                if (this.injectRetryAttempts >= MAX_INJECT_RETRY_ATTEMPTS && this.injectRetryInterval !== null) {
+                    clearInterval(this.injectRetryInterval);
+                    this.injectRetryInterval = null;
+                }
+            }, INJECT_RETRY_INTERVAL_MS);
         }
     }
 }
