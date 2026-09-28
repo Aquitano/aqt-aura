@@ -1,19 +1,22 @@
-# AQT Aura ✨
+# AQT Aura
 
 **Reclaim your digital space.**
 
-A minimalist browser extension built with WXT, React, and TypeScript. AQT Aura acts as a subtle layer over the web, filtering out noise and clutter to help you focus. While currently optimized for YouTube, the goal is to expand support to more websites, adding features to reduce distraction and improve quality of life across the web.
+A minimalist browser extension built with WXT, React, and TypeScript. AQT Aura acts as a subtle layer over the web, filtering out noise and clutter to help you focus.
 
-## Current Features (YouTube)
+## Features
 
-- **Distraction-Free**: Toggle headers, sidebars, and comments.
-- **Feed Control**: Clean up Home and Subscriptions.
-- **UI Tweaks**: Lowercase titles, hidden metadata, blurred thumbnails.
+- **YouTube**: Hide ~90 distracting elements (feed sections, Shorts, sidebar entries, comments, player buttons), blur thumbnails, lowercase titles, redirect Shorts to the normal player, and set a default playback speed with an in-player speed control. Music videos stay at 1x.
+- **Time Limits**: Daily minute budgets per domain (subdomains included). Once a budget is used up, the site is covered and its media is paused until the next day.
+- **Book Search**: Search links for Z-Library, Anna's Archive, and Project Gutenberg on Goodreads, Hardcover, and StoryGraph book pages.
+- **Blinkist Library**: Save summaries from the Blinkist reader, read them offline in the popup, and export the library as JSON.
+- **Prime Video**: Removes the dark backdrop that covers the video while the player controls are visible.
 
-## Roadmap
+## How it works
 
-- Support for additional websites with distraction-free modes.
-- UI refinements and QoL tweaks.
+- YouTube tweaks are applied as one generated stylesheet, so hidden elements never flash on screen. The few rules CSS cannot express fall back to XPath.
+- The background service worker records usage on a 30-second alarm and stores everything in extension storage, so nothing is lost when the worker is suspended. A content script on every page reads the same storage and covers the page once its domain is over budget.
+- All settings live in typed WXT storage items defined in `utils/storage.ts`.
 
 ## Credits
 
@@ -23,6 +26,10 @@ Based on and inspired by logic from **TubeMod**.
 
 ```bash
 bun install
-bun run dev
+bun run dev          # Chrome
+bun run dev:firefox
+bun run test
+bun run compile      # type check
+bun run lint
 bun run build
 ```
