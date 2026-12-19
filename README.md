@@ -1,28 +1,27 @@
-# AQT Aura ✨
+<picture>
+  <source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="docs/assets/banner-compact-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/assets/banner-compact-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <img src="docs/assets/banner-light.svg" alt="aqt-aura. less to scroll past. hide distractions on YouTube with a browser extension." width="100%">
+</picture>
 
-**Reclaim your digital space.**
-
-A minimalist browser extension built with WXT, React, and TypeScript. AQT Aura acts as a subtle layer over the web, filtering out noise and clutter to help you focus. While currently optimized for YouTube, the goal is to expand support to more websites, adding features to reduce distraction and improve quality of life across the web.
-
-## Current Features (YouTube)
-
-- **Distraction-Free**: Toggle headers, sidebars, and comments.
-- **Feed Control**: Clean up Home and Subscriptions.
-- **UI Tweaks**: Lowercase titles, hidden metadata, blurred thumbnails.
-
-## Roadmap
-
-- Support for additional websites with distraction-free modes.
-- UI refinements and QoL tweaks.
-
-## Credits
-
-Based on and inspired by logic from **TubeMod**.
+Choose what stays visible on YouTube. Hide the sidebar and comments, blur thumbnails or filter your Home and Subscriptions feeds. You can also set daily time limits from the extension popup.
 
 ## Development
 
-```bash
+The extension uses WXT, React and TypeScript.
+
+```sh
 bun install
 bun run dev
-bun run build
 ```
+
+For Firefox, use `bun run dev:firefox`. Build with `bun run build` or `bun run build:firefox`.
+
+## Roadmap
+
+Plans include distraction controls for more sites and refinements to the popup.
+
+## Credits
+
+The YouTube controls are based on TubeMod.
