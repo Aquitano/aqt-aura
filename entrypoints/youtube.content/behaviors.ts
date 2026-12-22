@@ -9,7 +9,8 @@ export function shortsToWatchUrl(url: URL): string | null {
     return match ? `/watch?v=${match[1]}` : null;
 }
 
-export function redirectShorts(): void {
+export function redirectShorts(toggles: YoutubeToggles): void {
+    if (!toggles['redirect-shorts']) return;
     const target = shortsToWatchUrl(new URL(location.href));
     if (target) {
         location.replace(target);

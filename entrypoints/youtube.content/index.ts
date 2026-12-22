@@ -36,7 +36,7 @@ export default defineContentScript({
         };
 
         const onNavigate = () => {
-            if (toggles['redirect-shorts']) redirectShorts();
+            redirectShorts(toggles);
             hider.setPageType(getPageType(new URL(location.href)));
             maintain();
         };
@@ -50,8 +50,7 @@ export default defineContentScript({
         const unwatchToggles = youtubeTogglesItem.watch((value) => {
             toggles = value;
             hider.apply(toggles);
-            if (toggles['redirect-shorts']) redirectShorts();
-            maintain();
+            onNavigate();
         });
         const unwatchSpeed = playbackSpeedItem.watch((value) => playback.setSpeed(value));
         ctx.onInvalidated(() => {
