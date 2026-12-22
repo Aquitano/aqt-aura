@@ -34,6 +34,8 @@ export default defineContentScript({
             // The limit may have been lifted, or re-applied, while the UI was being created.
             if (!blocked || ui) return;
 
+            // A player in fullscreen would cover the overlay.
+            if (document.fullscreenElement) void document.exitFullscreen();
             ui = created;
             ui.mount();
 
