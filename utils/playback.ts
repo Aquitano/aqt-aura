@@ -10,9 +10,8 @@ export const playbackSpeedItem = storage.defineItem<number>('local:youtube_playb
 });
 
 const SPEED_TOLERANCE = 0.05;
-// Scoped to the video's own metadata: related videos in the sidebar carry the same badge.
-const ARTIST_BADGE_SELECTOR = 'ytd-watch-metadata ytd-channel-name [aria-label="Official Artist Channel"]';
-const CHANNEL_NAME_SELECTOR = 'ytd-watch-metadata ytd-channel-name a';
+const ARTIST_BADGE_SELECTOR = 'ytd-channel-name [aria-label="Official Artist Channel"]';
+const CHANNEL_NAME_SELECTOR = 'ytd-channel-name a';
 
 export function normalizePlaybackSpeed(value: unknown): number {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -133,9 +132,11 @@ export class PlaybackManager {
         if (this.isMusicCache) return true;
 
         // Only a positive result is cached: the channel badge renders after playback has already started.
-        const channelName = document.querySelector(CHANNEL_NAME_SELECTOR)?.textContent?.trim();
-        this.isMusicCache =
-            document.querySelector(ARTIST_BADGE_SELECTOR) !== null || !!channelName?.endsWith(' - Topic');
+        // Scoped to the video's own metadata: related videos in the sidebar carry the same badge, and searching
+        // the whole document every second gets expensive once comments have loaded.
+        const metadata = document.getElementsByTagName('ytd-watch-metadata').item(0);
+        const channelName = metadata?.querySelector(CHANNEL_NAME_SELECTOR)?.textContent?.trim();
+        this.isMusicCache = !!metadata?.querySelector(ARTIST_BADGE_SELECTOR) || !!channelName?.endsWith(' - Topic');
         return this.isMusicCache;
     }
 }
@@ -148,7 +149,8 @@ export function getWatchVideoId(): string | null {
 
 /** Id of the video the watch page shows; lags behind the URL while navigating. */
 export function getRenderedVideoId(): string | null {
-    return document.querySelector('ytd-watch-flexy')?.getAttribute('video-id') ?? null;
+    // Not querySelector: the browser caches this lookup until the DOM changes, and it runs every second.
+    return document.getElementsByTagName('ytd-watch-flexy').item(0)?.getAttribute('video-id') ?? null;
 }
 
 function isSameSpeed(a: number, b: number): boolean {

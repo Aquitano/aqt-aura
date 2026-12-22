@@ -43,12 +43,13 @@ export class DislikeCount {
     }
 
     private mount(): void {
+        if (!this.votes || !this.getToggles()['show-dislikes']) return;
         // The attribute keeps the votes out of the previous video's buttons while navigating.
         const buttons = document.querySelector<HTMLElement>(
             `ytd-watch-metadata[video-id="${this.videoId}"] segmented-like-dislike-button-view-model`,
         );
         const dislikeButton = buttons?.querySelector<HTMLElement>('dislike-button-view-model button');
-        if (!this.votes || !buttons || !dislikeButton || !this.getToggles()['show-dislikes']) return;
+        if (!buttons || !dislikeButton) return;
         if (dislikeButton.querySelector(`#${COUNT_ID}`) && buttons.querySelector(`#${BAR_ID}`)) return;
 
         unmount();
