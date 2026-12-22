@@ -1,3 +1,4 @@
+import { ensureStyle } from './ensure-style';
 import { SKIP_TOGGLES, type Segment } from './sponsor-block';
 
 const TIMELINE_ID = 'aqt-segment-timeline';
@@ -42,12 +43,7 @@ export function renderTimeline(segments: readonly Segment[], duration: number): 
     const content = JSON.stringify([segments, duration]);
     if (existing?.parentElement === bar && existing.dataset.content === content) return;
 
-    if (!document.getElementById(STYLE_ID)) {
-        const style = document.createElement('style');
-        style.id = STYLE_ID;
-        style.textContent = STYLES;
-        document.head.append(style);
-    }
+    ensureStyle(STYLE_ID, STYLES);
 
     const timeline = document.createElement('div');
     timeline.id = TIMELINE_ID;

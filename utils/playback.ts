@@ -42,6 +42,9 @@ export function getMainVideo(): HTMLVideoElement | null {
 export class PlaybackManager {
     private speed = DEFAULT_PLAYBACK_SPEED;
     private musicOverride = false;
+    private isPressing = false;
+    /** YouTube plays at 2x while the mouse or Space is held on the player. */
+    private isHoldSpeed = false;
     private videoKey = '';
     private isMusicCache = false;
 
@@ -49,6 +52,9 @@ export class PlaybackManager {
         // YouTube resets the rate for every new video and ad; media events do not bubble.
         ctx.addEventListener(document, 'ratechange', this.onMediaEvent, { capture: true });
         ctx.addEventListener(document, 'loadedmetadata', this.onMediaEvent, { capture: true });
+        for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'keyup'] as const) {
+            ctx.addEventListener(window, type, this.onPress, { capture: true });
+        }
     }
 
     getSpeed(): number {
@@ -68,16 +74,44 @@ export class PlaybackManager {
 
     enforce(): void {
         const video = getMainVideo();
-        if (!video) return;
+        if (!video || (this.isPressing && this.isHoldSpeed)) return;
+        this.isHoldSpeed = false;
 
-        const target = this.isMusicVideo() && !this.musicOverride ? DEFAULT_PLAYBACK_SPEED : this.speed;
-        if (Math.abs(video.playbackRate - target) > SPEED_TOLERANCE) {
+        const target = this.targetSpeed();
+        if (!isSameSpeed(video.playbackRate, target)) {
             video.playbackRate = target;
         }
     }
 
+    private targetSpeed(): number {
+        return this.isMusicVideo() && !this.musicOverride ? DEFAULT_PLAYBACK_SPEED : this.speed;
+    }
+
+    private readonly onPress = (event: PointerEvent | KeyboardEvent): void => {
+        if (event instanceof KeyboardEvent && event.key !== ' ') return;
+        const isStart = event.type === 'pointerdown' || event.type === 'keydown';
+        const target = event.target instanceof Element ? event.target : null;
+        // Dragging the slider in the speed menu is a press too, but one that picks a speed to keep.
+        this.isPressing = isStart && !target?.closest('.ytp-settings-menu, .ytp-chrome-bottom');
+    };
+
     private readonly onMediaEvent = (event: Event): void => {
-        if (event.target === getMainVideo()) {
+        const video = getMainVideo();
+        if (!video || event.target !== video) return;
+
+        // YouTube resets the rate while a video or ad loads. Once it can play, a change comes from the user
+        // picking a speed in the player's menu.
+        const isUserChange =
+            event.type === 'ratechange' &&
+            video.readyState > HTMLMediaElement.HAVE_NOTHING &&
+            !video.closest('.ad-showing') &&
+            !isSameSpeed(video.playbackRate, this.targetSpeed());
+        if (isUserChange && this.isPressing) {
+            this.isHoldSpeed = true;
+        } else if (isUserChange && !this.isHoldSpeed) {
+            this.setSpeed(video.playbackRate);
+        } else {
+            // Includes the release: YouTube then returns to its own idea of the speed, not to ours.
             this.enforce();
         }
     };
@@ -113,6 +147,10 @@ export function getWatchVideoId(): string | null {
 /** Id of the video the watch page shows; lags behind the URL while navigating. */
 export function getRenderedVideoId(): string | null {
     return document.querySelector('ytd-watch-flexy')?.getAttribute('video-id') ?? null;
+}
+
+function isSameSpeed(a: number, b: number): boolean {
+    return Math.abs(a - b) <= SPEED_TOLERANCE;
 }
 
 function getVideoKey(): string {

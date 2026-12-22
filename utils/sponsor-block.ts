@@ -23,6 +23,8 @@ const API_URL = 'https://sponsor.ajay.app/api/skipSegments';
 const HASH_PREFIX_LENGTH = 5;
 // Creators re-cut videos after segments were submitted, which shifts every timestamp.
 const DURATION_TOLERANCE_S = 2;
+// Browsers can land a seek slightly before its target, which would count as inside the segment again.
+const SEEK_TOLERANCE_S = 0.05;
 
 const SKIP_TOGGLE_IDS = Object.keys(SKIP_TOGGLES) as SkipToggle[];
 
@@ -74,7 +76,7 @@ export function usableSegments(segments: readonly Segment[], toggles: YoutubeTog
 }
 
 export function segmentAt(segments: readonly Segment[], time: number, duration: number): Segment | undefined {
-    return segments.find(({ start, end }) => time >= start && time < Math.min(end, duration));
+    return segments.find(({ start, end }) => time >= start && time < Math.min(end, duration) - SEEK_TOLERANCE_S);
 }
 
 async function sha256Hex(text: string): Promise<string> {

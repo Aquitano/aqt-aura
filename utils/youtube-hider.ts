@@ -66,7 +66,6 @@ export class ElementHider {
         this.style.textContent = buildStylesheet(enabled);
         this.ensureStyleMounted();
 
-        restoreXpathMatches();
         this.xpathRules = enabled.flatMap(({ xpath, pageTypes }) => (xpath ? [{ xpath, pageTypes }] : []));
         this.syncXpathRules();
     }
@@ -94,6 +93,7 @@ export class ElementHider {
         if (this.activeXpathRules().length === 0) {
             this.observer?.disconnect();
             this.observer = null;
+            restoreXpathMatches();
             return;
         }
 

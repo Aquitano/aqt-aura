@@ -1,4 +1,5 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
+import { ensureStyle } from './ensure-style';
 import { getMainVideo, getRenderedVideoId, getWatchVideoId } from './playback';
 import { removeTimeline, renderTimeline } from './segment-timeline';
 import {
@@ -14,6 +15,9 @@ import type { YoutubeToggles } from './youtube';
 const NOTICE_ID = 'aqt-skip-notice';
 const STYLE_ID = 'aqt-skip-notice-style';
 const NOTICE_DURATION_MS = 5000;
+const TIMEUPDATE_PERIOD_S = 0.3;
+// A timer that fires a moment early would find the segment not started yet.
+const START_MARGIN_MS = 20;
 
 const STYLES = `
 #${NOTICE_ID} {
@@ -53,6 +57,7 @@ export class SegmentSkipper {
     private readonly undone = new Set<Segment>();
     private notice: HTMLElement | null = null;
     private noticeTimer: number | undefined;
+    private startTimer: number | undefined;
 
     constructor(
         ctx: ContentScriptContext,
@@ -61,6 +66,7 @@ export class SegmentSkipper {
         // Media events do not bubble, so only a capturing listener on the document sees them.
         ctx.addEventListener(document, 'timeupdate', this.onTimeUpdate, { capture: true });
         ctx.onInvalidated(() => {
+            clearTimeout(this.startTimer);
             this.hideNotice();
             document.getElementById(STYLE_ID)?.remove();
             removeTimeline();
@@ -100,29 +106,54 @@ export class SegmentSkipper {
     }
 
     private readonly onTimeUpdate = (event: Event): void => {
-        const video = event.target;
-        if (this.segments.length === 0 || !(video instanceof HTMLVideoElement) || video !== getMainVideo()) return;
-        if (!this.isOnScreen() || video.closest('.ad-showing')) return;
+        const video = getMainVideo();
+        if (this.segments.length === 0 || !video || event.target !== video) return;
 
-        const pending = this.usableSegments(video).filter((segment) => !this.undone.has(segment));
-        const segment = segmentAt(pending, video.currentTime, video.duration);
-        if (!segment) return;
+        clearTimeout(this.startTimer);
+        if (this.skipFrom(video)) return;
 
-        video.currentTime = Math.min(segment.end, video.duration);
-        this.showNotice(video, segment);
+        // timeupdate only fires about four times a second, which would let the start of a segment play.
+        const untilNext = Math.min(
+            ...this.pendingSegments(video)
+                .map(({ start }) => start - video.currentTime)
+                .filter((gap) => gap > 0),
+        );
+        const delay = untilNext / video.playbackRate;
+        if (!video.paused && delay < TIMEUPDATE_PERIOD_S) {
+            this.startTimer = window.setTimeout(() => this.skipFrom(video), delay * 1000 + START_MARGIN_MS);
+        }
     };
 
-    private showNotice(video: HTMLVideoElement, segment: Segment): void {
+    private pendingSegments(video: HTMLVideoElement): Segment[] {
+        if (!this.isOnScreen() || video.closest('.ad-showing')) return [];
+        return this.usableSegments(video).filter((segment) => !this.undone.has(segment));
+    }
+
+    /** Skips the segment being played together with any that overlap or follow it directly. */
+    private skipFrom(video: HTMLVideoElement): boolean {
+        const pending = this.pendingSegments(video);
+        const skipped: Segment[] = [];
+        let time = video.currentTime;
+        for (
+            let next = segmentAt(pending, time, video.duration);
+            next;
+            next = segmentAt(pending, time, video.duration)
+        ) {
+            skipped.push(next);
+            time = Math.min(next.end, video.duration);
+        }
+        if (skipped.length === 0) return false;
+
+        video.currentTime = time;
+        this.showNotice(video, skipped);
+        return true;
+    }
+
+    private showNotice(video: HTMLVideoElement, skipped: readonly Segment[]): void {
         this.hideNotice();
         const player = video.closest('#movie_player');
         if (!player) return;
-
-        if (!document.getElementById(STYLE_ID)) {
-            const style = document.createElement('style');
-            style.id = STYLE_ID;
-            style.textContent = STYLES;
-            document.head.append(style);
-        }
+        ensureStyle(STYLE_ID, STYLES);
 
         const text = document.createElement('span');
         text.setAttribute('role', 'status');
@@ -132,8 +163,8 @@ export class SegmentSkipper {
         undo.textContent = 'Undo';
         undo.addEventListener('click', (event) => {
             event.stopPropagation();
-            this.undone.add(segment);
-            video.currentTime = segment.start;
+            for (const segment of skipped) this.undone.add(segment);
+            video.currentTime = Math.min(...skipped.map(({ start }) => start));
             this.hideNotice();
         });
 
@@ -142,7 +173,8 @@ export class SegmentSkipper {
         this.notice.append(text, undo);
         player.append(this.notice);
         // Set after mounting: screen readers only announce changes inside an existing status element.
-        text.textContent = `Skipped ${SKIP_TOGGLES[segment.toggle].noun}`;
+        const nouns = new Set(skipped.map(({ toggle }) => SKIP_TOGGLES[toggle].noun));
+        text.textContent = `Skipped ${[...nouns].join(', ')}`;
         this.noticeTimer = window.setTimeout(() => this.hideNotice(), NOTICE_DURATION_MS);
     }
 

@@ -26,15 +26,19 @@ export default defineContentScript({
         const skipper = new SegmentSkipper(ctx, () => toggles);
         const dislikeCount = new DislikeCount(ctx, () => toggles);
 
-        const onNavigate = () => {
-            if (toggles['redirect-shorts']) redirectShorts();
-            hider.setPageType(getPageType(new URL(location.href)));
+        const maintain = () => {
             playback.enforce();
             speedControl.ensureMounted();
             closeHiddenPanels(toggles);
             turnOffAutoplay(toggles);
             void skipper.update();
             void dislikeCount.update();
+        };
+
+        const onNavigate = () => {
+            if (toggles['redirect-shorts']) redirectShorts();
+            hider.setPageType(getPageType(new URL(location.href)));
+            maintain();
         };
 
         hider.apply(toggles);
@@ -47,10 +51,7 @@ export default defineContentScript({
             toggles = value;
             hider.apply(toggles);
             if (toggles['redirect-shorts']) redirectShorts();
-            closeHiddenPanels(toggles);
-            turnOffAutoplay(toggles);
-            void skipper.update();
-            void dislikeCount.update();
+            maintain();
         });
         const unwatchSpeed = playbackSpeedItem.watch((value) => playback.setSpeed(value));
         ctx.onInvalidated(() => {
@@ -61,13 +62,6 @@ export default defineContentScript({
         document.addEventListener('yt-navigate-finish', onNavigate, { signal: ctx.signal });
         // Fallback for navigations that do not emit yt-navigate-finish, e.g. on m.youtube.com.
         ctx.addEventListener(window, 'wxt:locationchange', onNavigate);
-        ctx.setInterval(() => {
-            playback.enforce();
-            speedControl.ensureMounted();
-            closeHiddenPanels(toggles);
-            turnOffAutoplay(toggles);
-            void skipper.update();
-            void dislikeCount.update();
-        }, MAINTENANCE_INTERVAL_MS);
+        ctx.setInterval(maintain, MAINTENANCE_INTERVAL_MS);
     },
 });

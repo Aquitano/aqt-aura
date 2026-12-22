@@ -1,4 +1,5 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
+import { ensureStyle } from './ensure-style';
 import {
     DEFAULT_PLAYBACK_SPEED,
     formatPlaybackSpeed,
@@ -130,6 +131,18 @@ export class SpeedControl {
             },
             { capture: true },
         );
+        // YouTube's own shortcuts step from a speed that ignores ours, so 1.5x would "increase" to 1.25x.
+        ctx.addEventListener(
+            window,
+            'keydown',
+            (event) => {
+                if ((event.key !== '>' && event.key !== '<') || isTyping(event) || !getMainVideo()) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                this.step(event.key === '>' ? 1 : -1);
+            },
+            { capture: true },
+        );
         ctx.onInvalidated(() => {
             clearTimeout(this.closeTimer);
             this.root?.remove();
@@ -144,12 +157,7 @@ export class SpeedControl {
         const controls = document.querySelector('#movie_player .ytp-right-controls');
         if (!controls) return;
 
-        if (!document.getElementById(STYLE_ID)) {
-            const style = document.createElement('style');
-            style.id = STYLE_ID;
-            style.textContent = STYLES;
-            document.head.append(style);
-        }
+        ensureStyle(STYLE_ID, STYLES);
 
         this.root ??= this.build();
         controls.prepend(this.root);
@@ -194,6 +202,9 @@ export class SpeedControl {
             // Dragging can leave the control's bounds; keep the menu open while the value changes.
             this.openMenu();
         });
+
+        // A focused slider would swallow Space, which should keep pausing the video.
+        slider.addEventListener('pointerup', () => slider.blur());
 
         const menu = document.createElement('div');
         menu.className = 'aqt-speed-menu';
@@ -242,4 +253,9 @@ export class SpeedControl {
         // Not ctx.setTimeout: it registers a listener per call that lives as long as the page.
         this.closeTimer = window.setTimeout(() => this.root?.removeAttribute('data-open'), MENU_CLOSE_DELAY_MS);
     }
+}
+
+function isTyping(event: KeyboardEvent): boolean {
+    const target = event.composedPath()[0];
+    return target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea'));
 }
