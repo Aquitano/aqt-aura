@@ -21,9 +21,9 @@ export function getBookSlug(): string | null {
 export function parseDocumentTitle(docTitle: string): BookInfo {
     const withoutPrefix = docTitle.replace(/^(?:Book Summary:|Summary of|Blink of|Blinkist Summary:)\s*/i, '');
     // Cuts the "| Blinkist" / "- Blinkist" site suffix.
-    const cleaned = withoutPrefix.split(/[-|]/)[0]?.trim() || withoutPrefix;
+    const cleaned = withoutPrefix.split(/\s[-|]\s/)[0]?.trim() || withoutPrefix;
 
-    const byMatch = cleaned.match(/(.*?)\s+by\s+(.*)/i);
+    const byMatch = cleaned.match(/(.*)\s+by\s+(.*)/i);
     if (!byMatch) {
         return { title: cleaned.trim() || 'Unknown Book', author: '' };
     }

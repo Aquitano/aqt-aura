@@ -29,6 +29,17 @@ describe('parseDocumentTitle', () => {
         });
     });
 
+    it('keeps hyphens and "by" that belong to the title', () => {
+        expect(parseDocumentTitle('The 4-Hour Workweek by Timothy Ferriss | Blinkist')).toEqual({
+            title: 'The 4-Hour Workweek',
+            author: 'Timothy Ferriss',
+        });
+        expect(parseDocumentTitle('Bird by Bird by Anne Lamott | Blinkist')).toEqual({
+            title: 'Bird by Bird',
+            author: 'Anne Lamott',
+        });
+    });
+
     it('strips summary prefixes', () => {
         expect(parseDocumentTitle('Book Summary: Deep Work by Cal Newport - Blinkist')).toEqual({
             title: 'Deep Work',
