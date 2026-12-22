@@ -23,7 +23,9 @@ export function SpeedScreen({ onBack }: SpeedScreenProps) {
             <ScreenHeader title="Playback speed" onBack={onBack} />
             {loaded && (
                 <div className="screen-body padded">
-                    <p className="description">Default speed for YouTube videos. Music videos stay at 1x.</p>
+                    <p className="description">
+                        Default speed for YouTube videos. Music videos and livestreams stay at 1x.
+                    </p>
                     <div className="speed">
                         <output className="speed-value">{formatPlaybackSpeed(speed)}</output>
                         <button

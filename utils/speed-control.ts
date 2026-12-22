@@ -14,6 +14,8 @@ import {
 const ROOT_ID = 'aqt-speed-control';
 const STYLE_ID = 'aqt-speed-control-style';
 const MENU_CLOSE_DELAY_MS = 300;
+// Below one mouse notch at any display scale; touchpads send many small events that add up to it.
+const WHEEL_STEP_PX = 50;
 
 const EASING = 'cubic-bezier(0.2, 0, 0.2, 1)';
 
@@ -118,6 +120,7 @@ export class SpeedControl {
     private label: HTMLButtonElement | null = null;
     private slider: HTMLInputElement | null = null;
     private closeTimer: number | undefined;
+    private wheelDistance = 0;
 
     constructor(
         ctx: ContentScriptContext,
@@ -218,7 +221,10 @@ export class SpeedControl {
             (event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                this.step(event.deltaY > 0 ? -1 : 1);
+                this.wheelDistance += event.deltaY;
+                if (Math.abs(this.wheelDistance) < WHEEL_STEP_PX) return;
+                this.step(this.wheelDistance > 0 ? -1 : 1);
+                this.wheelDistance = 0;
             },
             { passive: false },
         );
