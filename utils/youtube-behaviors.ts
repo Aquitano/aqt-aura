@@ -27,11 +27,13 @@ const DOCKED_PANELS = [
  * column; YouTube only gives the space back to the player when the panel is closed.
  */
 export function closeHiddenPanels(toggles: YoutubeToggles): void {
+    const watchPage = document.getElementsByTagName('ytd-watch-flexy').item(0);
+    if (!watchPage?.hasAttribute('fixed-panel-expanded')) return;
     for (const [id, targetId] of DOCKED_PANELS) {
         if (!toggles[id]) continue;
-        document
+        watchPage
             .querySelector<HTMLElement>(
-                `ytd-watch-flexy[fixed-panel-expanded] [target-id="${targetId}"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] #visibility-button button`,
+                `[target-id="${targetId}"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] #visibility-button button`,
             )
             ?.click();
     }
