@@ -104,6 +104,12 @@ export class PlaybackManager {
     }
 }
 
+/** Id of the video the current watch page is for, or null on any other page. */
+export function getWatchVideoId(): string | null {
+    const url = new URL(location.href);
+    return url.pathname === '/watch' ? url.searchParams.get('v') : null;
+}
+
 function getVideoKey(): string {
     const url = new URL(location.href);
     if (url.pathname.startsWith('/shorts/')) {

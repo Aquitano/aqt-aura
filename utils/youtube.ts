@@ -14,7 +14,16 @@ export type YoutubeToggles = Record<string, boolean>;
 
 export const youtubeTogglesItem = storage.defineItem<YoutubeToggles>('local:youtube_toggles', { fallback: {} });
 
-export const YOUTUBE_CATEGORIES = ['Home', 'Shorts', 'Video Player', 'Header', 'Sidebar', 'General', 'Other'] as const;
+export const YOUTUBE_CATEGORIES = [
+    'Home',
+    'Shorts',
+    'Video Player',
+    'Skip Segments',
+    'Header',
+    'Sidebar',
+    'General',
+    'Other',
+] as const;
 
 export type YoutubeCategory = (typeof YOUTUBE_CATEGORIES)[number];
 
@@ -26,7 +35,8 @@ export interface StyleRule {
 
 /**
  * A user-toggleable tweak. Some also have, or only are, a behavior in utils/youtube-behaviors.ts
- * (redirect-shorts, pause-channel-trailer, disable-autoplay, and closing panels hidden by their rule).
+ * (redirect-shorts, pause-channel-trailer, disable-autoplay, and closing panels hidden by their rule),
+ * in utils/segment-skipper.ts (skip-*) or in utils/dislike-count.ts (show-dislikes).
  */
 export interface YoutubeElement {
     readonly id: string;
@@ -708,6 +718,44 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
         css: 'div[class*="ytp-play-progress"]',
         property: 'background',
         value: '#F03',
+    },
+    {
+        id: 'show-dislikes',
+        label: 'Show Dislike Count (Return YouTube Dislike)',
+        category: 'Video Player',
+        pageTypes: [PAGE_TYPES.VIDEO],
+    },
+
+    // Skip Segments
+    {
+        id: 'skip-sponsor',
+        label: 'Skip Sponsors (SponsorBlock)',
+        category: 'Skip Segments',
+        pageTypes: [PAGE_TYPES.VIDEO],
+    },
+    {
+        id: 'skip-selfpromo',
+        label: 'Skip Self-Promotion (SponsorBlock)',
+        category: 'Skip Segments',
+        pageTypes: [PAGE_TYPES.VIDEO],
+    },
+    {
+        id: 'skip-interaction',
+        label: 'Skip Like and Subscribe Reminders (SponsorBlock)',
+        category: 'Skip Segments',
+        pageTypes: [PAGE_TYPES.VIDEO],
+    },
+    {
+        id: 'skip-intro',
+        label: 'Skip Intros (SponsorBlock)',
+        category: 'Skip Segments',
+        pageTypes: [PAGE_TYPES.VIDEO],
+    },
+    {
+        id: 'skip-outro',
+        label: 'Skip Outros and End Cards (SponsorBlock)',
+        category: 'Skip Segments',
+        pageTypes: [PAGE_TYPES.VIDEO],
     },
 
     // Other

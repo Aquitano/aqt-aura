@@ -1,4 +1,6 @@
+import { DislikeCount } from '@/utils/dislike-count';
 import { PlaybackManager, playbackSpeedItem } from '@/utils/playback';
+import { SegmentSkipper } from '@/utils/segment-skipper';
 import { SpeedControl } from '@/utils/speed-control';
 import { closeHiddenPanels, pauseUnwantedPlayers, redirectShorts, turnOffAutoplay } from '@/utils/youtube-behaviors';
 import { getPageType, youtubeTogglesItem, type YoutubeToggles } from '@/utils/youtube';
@@ -21,6 +23,8 @@ export default defineContentScript({
             playbackSpeedItem.getValue(),
         ]);
         let toggles: YoutubeToggles = initialToggles;
+        const skipper = new SegmentSkipper(ctx, () => toggles);
+        const dislikeCount = new DislikeCount(ctx, () => toggles);
 
         const onNavigate = () => {
             if (toggles['redirect-shorts']) redirectShorts();
@@ -29,6 +33,8 @@ export default defineContentScript({
             speedControl.ensureMounted();
             closeHiddenPanels(toggles);
             turnOffAutoplay(toggles);
+            void skipper.update();
+            void dislikeCount.update();
         };
 
         hider.apply(toggles);
@@ -43,6 +49,8 @@ export default defineContentScript({
             if (toggles['redirect-shorts']) redirectShorts();
             closeHiddenPanels(toggles);
             turnOffAutoplay(toggles);
+            void skipper.update();
+            void dislikeCount.update();
         });
         const unwatchSpeed = playbackSpeedItem.watch((value) => playback.setSpeed(value));
         ctx.onInvalidated(() => {
@@ -58,6 +66,8 @@ export default defineContentScript({
             speedControl.ensureMounted();
             closeHiddenPanels(toggles);
             turnOffAutoplay(toggles);
+            void skipper.update();
+            void dislikeCount.update();
         }, MAINTENANCE_INTERVAL_MS);
     },
 });
