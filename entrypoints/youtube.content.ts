@@ -1,6 +1,6 @@
 import { PlaybackManager, playbackSpeedItem } from '@/utils/playback';
 import { SpeedControl } from '@/utils/speed-control';
-import { pauseChannelTrailers, redirectShorts } from '@/utils/youtube-behaviors';
+import { closeHiddenPanels, pauseChannelTrailers, redirectShorts } from '@/utils/youtube-behaviors';
 import { getPageType, youtubeTogglesItem, type YoutubeToggles } from '@/utils/youtube';
 import { ElementHider } from '@/utils/youtube-hider';
 
@@ -27,6 +27,7 @@ export default defineContentScript({
             hider.setPageType(getPageType(new URL(location.href)));
             playback.enforce();
             speedControl.ensureMounted();
+            closeHiddenPanels(toggles);
         };
 
         hider.apply(toggles);
@@ -39,6 +40,7 @@ export default defineContentScript({
             toggles = value;
             hider.apply(toggles);
             if (toggles['redirect-shorts']) redirectShorts();
+            closeHiddenPanels(toggles);
         });
         const unwatchSpeed = playbackSpeedItem.watch((value) => playback.setSpeed(value));
         ctx.onInvalidated(() => {
@@ -52,6 +54,7 @@ export default defineContentScript({
         ctx.setInterval(() => {
             playback.enforce();
             speedControl.ensureMounted();
+            closeHiddenPanels(toggles);
         }, MAINTENANCE_INTERVAL_MS);
     },
 });

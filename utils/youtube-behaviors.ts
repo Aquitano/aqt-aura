@@ -1,4 +1,5 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
+import type { YoutubeToggles } from './youtube';
 
 const SHORTS_PATH = /^\/shorts\/([\w-]+)/;
 
@@ -12,6 +13,26 @@ export function redirectShorts(): void {
     const target = shortsToWatchUrl(new URL(location.href));
     if (target) {
         location.replace(target);
+    }
+}
+
+const DOCKED_PANELS = [
+    ['video-comments', 'engagement-panel-comments-section'],
+    ['video-description', 'engagement-panel-structured-description'],
+] as const;
+
+/**
+ * Closes docked watch-page panels whose content is hidden. Hiding them with CSS alone leaves an empty
+ * column; YouTube only gives the space back to the player when the panel is closed.
+ */
+export function closeHiddenPanels(toggles: YoutubeToggles): void {
+    for (const [id, targetId] of DOCKED_PANELS) {
+        if (!toggles[id]) continue;
+        document
+            .querySelector<HTMLElement>(
+                `ytd-watch-flexy[fixed-panel-expanded] [target-id="${targetId}"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] #visibility-button button`,
+            )
+            ?.click();
     }
 }
 

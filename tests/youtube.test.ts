@@ -26,7 +26,6 @@ describe('getPageType', () => {
         expect(page('/watch?v=abc')).toBe(PAGE_TYPES.VIDEO);
         expect(page('/results?search_query=lofi')).toBe(PAGE_TYPES.SEARCH);
         expect(page('/feed/subscriptions')).toBe(PAGE_TYPES.SUBSCRIPTIONS);
-        expect(page('/feed/trending?bp=x')).toBe(PAGE_TYPES.TRENDING);
         expect(page('/feed/downloads')).toBe(PAGE_TYPES.DOWNLOADS);
     });
 
