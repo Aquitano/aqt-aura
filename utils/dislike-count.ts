@@ -2,13 +2,19 @@ import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { getWatchVideoId } from './playback';
 import type { YoutubeToggles } from './youtube';
 
+export interface Votes {
+    readonly likes: number;
+    readonly dislikes: number;
+}
+
 const API_URL = 'https://returnyoutubedislikeapi.com/votes';
 const COUNT_ID = 'aqt-dislike-count';
+const BAR_ID = 'aqt-like-ratio';
 
-/** Shows the estimated dislike count from Return YouTube Dislike in the dislike button. */
+/** Shows the estimated votes from Return YouTube Dislike: a count in the dislike button, a ratio bar below it. */
 export class DislikeCount {
     private videoId: string | null = null;
-    private dislikes: number | null = null;
+    private votes: Votes | null = null;
 
     constructor(
         ctx: ContentScriptContext,
@@ -27,57 +33,86 @@ export class DislikeCount {
         const videoId = getWatchVideoId();
         if (videoId !== this.videoId) {
             this.videoId = videoId;
-            this.dislikes = null;
+            this.votes = null;
             unmount();
-            const dislikes = videoId ? await fetchDislikes(videoId) : null;
+            const votes = videoId ? await fetchVotes(videoId) : null;
             if (videoId !== this.videoId) return;
-            this.dislikes = dislikes;
+            this.votes = votes;
         }
         this.mount();
     }
 
     private mount(): void {
-        // The attribute keeps the count out of the previous video's button while navigating.
-        const button = document.querySelector<HTMLElement>(
-            `ytd-watch-metadata[video-id="${this.videoId}"] dislike-button-view-model button`,
+        // The attribute keeps the votes out of the previous video's buttons while navigating.
+        const buttons = document.querySelector<HTMLElement>(
+            `ytd-watch-metadata[video-id="${this.videoId}"] segmented-like-dislike-button-view-model`,
         );
-        if (this.dislikes === null || !button || !this.getToggles()['show-dislikes']) return;
-        if (button.querySelector(`#${COUNT_ID}`)) return;
+        const dislikeButton = buttons?.querySelector<HTMLElement>('dislike-button-view-model button');
+        if (!this.votes || !buttons || !dislikeButton || !this.getToggles()['show-dislikes']) return;
+        if (dislikeButton.querySelector(`#${COUNT_ID}`) && buttons.querySelector(`#${BAR_ID}`)) return;
 
         unmount();
-        const count = document.createElement('span');
-        count.id = COUNT_ID;
-        count.textContent = new Intl.NumberFormat(document.documentElement.lang || undefined, {
-            notation: 'compact',
-        }).format(this.dislikes);
-        count.title = 'Estimate by Return YouTube Dislike';
-        count.style.marginInlineStart = '6px';
         // YouTube sizes this button for its icon alone.
-        button.style.width = 'auto';
-        button.append(count);
+        dislikeButton.style.width = 'auto';
+        dislikeButton.append(buildCount(this.votes));
+        buttons.append(buildRatioBar(this.votes));
     }
 }
 
-export function parseDislikes(response: unknown): number | null {
-    if (typeof response !== 'object' || response === null || !('dislikes' in response)) return null;
-    const { dislikes } = response;
-    return typeof dislikes === 'number' && dislikes >= 0 ? dislikes : null;
+export function parseVotes(response: unknown): Votes | null {
+    if (typeof response !== 'object' || response === null) return null;
+    if (!('likes' in response) || !('dislikes' in response)) return null;
+    const { likes, dislikes } = response;
+    if (typeof likes !== 'number' || typeof dislikes !== 'number' || likes < 0 || dislikes < 0) return null;
+    return { likes, dislikes };
 }
 
-async function fetchDislikes(videoId: string): Promise<number | null> {
+async function fetchVotes(videoId: string): Promise<Votes | null> {
     try {
         const response = await fetch(`${API_URL}?${new URLSearchParams({ videoId })}`, {
             credentials: 'omit',
             referrerPolicy: 'no-referrer',
         });
-        return response.ok ? parseDislikes(await response.json()) : null;
+        return response.ok ? parseVotes(await response.json()) : null;
     } catch {
         return null;
     }
+}
+
+function buildCount({ dislikes }: Votes): HTMLElement {
+    const count = document.createElement('span');
+    count.id = COUNT_ID;
+    count.textContent = formatCompact(dislikes);
+    count.title = 'Estimate by Return YouTube Dislike';
+    count.style.marginInlineStart = '6px';
+    return count;
+}
+
+function buildRatioBar({ likes, dislikes }: Votes): HTMLElement {
+    const total = likes + dislikes;
+    const share = total === 0 ? 0 : (likes / total) * 100;
+    const bar = document.createElement('div');
+    bar.id = BAR_ID;
+    bar.title = `${share.toFixed(1)}% likes (estimate by Return YouTube Dislike)`;
+    Object.assign(bar.style, {
+        position: 'absolute',
+        insetInline: '8px',
+        bottom: '-5px',
+        height: '2px',
+        borderRadius: '2px',
+        color: 'var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, currentColor))',
+        background: `linear-gradient(to right, currentColor ${share}%, color-mix(in srgb, currentColor 35%, transparent) ${share}%)`,
+    });
+    return bar;
+}
+
+function formatCompact(value: number): string {
+    return new Intl.NumberFormat(document.documentElement.lang || undefined, { notation: 'compact' }).format(value);
 }
 
 function unmount(): void {
     const count = document.getElementById(COUNT_ID);
     count?.closest('button')?.style.removeProperty('width');
     count?.remove();
+    document.getElementById(BAR_ID)?.remove();
 }

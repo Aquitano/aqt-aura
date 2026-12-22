@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSegment, parseSegments, type Segment } from '@/utils/sponsor-block';
+import { parseSegments, segmentAt, usableSegments, type Segment } from '@/utils/sponsor-block';
 
 const segment = (overrides: Partial<Segment> = {}): Segment => ({
     toggle: 'skip-sponsor',
@@ -27,19 +27,25 @@ describe('parseSegments', () => {
     });
 });
 
-describe('findSegment', () => {
+describe('usableSegments', () => {
     const toggles = { 'skip-sponsor': true };
 
-    it('finds an enabled segment from its start up to its end', () => {
-        const segments = [segment()];
-        expect(findSegment(segments, toggles, 10, 100)).toBe(segments[0]);
-        expect(findSegment(segments, toggles, 20, 100)).toBeUndefined();
-        expect(findSegment(segments, {}, 10, 100)).toBeUndefined();
-        expect(findSegment([segment({ start: 90, end: 101 })], toggles, 100, 100)).toBeUndefined();
+    it('keeps enabled segments that fit the video', () => {
+        expect(usableSegments([segment(), segment({ toggle: 'skip-intro' })], toggles, 100)).toEqual([segment()]);
     });
 
-    it('ignores segments made for a different cut of the video', () => {
-        expect(findSegment([segment({ videoDuration: 130 })], toggles, 15, 100)).toBeUndefined();
-        expect(findSegment([segment({ videoDuration: 0, end: 130 })], toggles, 15, 100)).toBeUndefined();
+    it('ignores segments made for a different cut of the video, and livestreams', () => {
+        expect(usableSegments([segment({ videoDuration: 130 })], toggles, 100)).toEqual([]);
+        expect(usableSegments([segment({ videoDuration: 0, end: 130 })], toggles, 100)).toEqual([]);
+        expect(usableSegments([segment({ videoDuration: 0 })], toggles, Infinity)).toEqual([]);
+    });
+});
+
+describe('segmentAt', () => {
+    it('covers a segment from its start up to its end or the end of the video', () => {
+        const segments = [segment(), segment({ start: 90, end: 101 })];
+        expect(segmentAt(segments, 10, 100)).toBe(segments[0]);
+        expect(segmentAt(segments, 20, 100)).toBeUndefined();
+        expect(segmentAt(segments, 100, 100)).toBeUndefined();
     });
 });

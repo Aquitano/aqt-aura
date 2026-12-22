@@ -12,7 +12,7 @@ describe('searchEntries', () => {
 
     it('tolerates typos', () => {
         expect(labels('thubmnail')).toContain('Blur Thumbnails');
-        expect(labels('comemnts')[0]).toBe('Comments');
+        expect(labels('comemnts')[0]).toBe('Hide Comments');
         expect(labels('tiem limits')[0]).toBe('Time limits');
     });
 
@@ -20,7 +20,7 @@ describe('searchEntries', () => {
         const results = searchEntries('shorts home');
         expect(results.length).toBeGreaterThan(0);
         expect(results.every((entry) => entry.group === 'YouTube · Home')).toBe(true);
-        expect(labels('hide comments')[0]).toBe('Comments');
+        expect(labels('hide comments')[0]).toBe('Hide Comments');
     });
 
     it('returns nothing for a query unlike any setting', () => {

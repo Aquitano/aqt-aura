@@ -10,7 +10,7 @@ Choose what stays visible on YouTube. Hide the sidebar and comments, blur thumbn
 ## Features
 
 - **YouTube**: Hide more than 80 distracting elements (feed sections, Shorts, sidebar entries, comments, player buttons), blur thumbnails, lowercase titles, redirect Shorts to the normal player, and set a default playback speed with an in-player speed control. Music videos stay at 1x.
-- **Skip segments and dislikes**: Skip sponsors, self-promotion, reminders, intros and outros with data from SponsorBlock, and show estimated dislike counts from Return YouTube Dislike. Both are off until you turn them on. SponsorBlock only receives a short hash prefix that many videos share; Return YouTube Dislike receives the video id.
+- **Skip segments and dislikes**: Skip sponsors, self-promotion, reminders, intros and outros with data from SponsorBlock, mark them on the timeline, and show estimated dislikes from Return YouTube Dislike. Both are off until you turn them on. SponsorBlock only receives a short hash prefix that many videos share; Return YouTube Dislike receives the video id.
 - **Time Limits**: Daily minute budgets per domain (subdomains included). Once a budget is used up, the site is covered and its audio and video are paused until the next day.
 - **Book Search**: Search links for Z-Library, Anna's Archive, and Project Gutenberg on Goodreads, Hardcover, and StoryGraph book pages.
 - **Blinkist Library**: Save summaries from the Blinkist reader, read them offline in the popup, and export the library as JSON.

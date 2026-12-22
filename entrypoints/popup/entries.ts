@@ -62,7 +62,7 @@ const YOUTUBE: readonly Entry[] = YOUTUBE_CATEGORIES.flatMap((category) =>
         id: `youtube:${element.id}`,
         label: element.label,
         group: `YouTube · ${category}`,
-        keywords: `hide ${element.id}`,
+        keywords: element.id,
         target: { kind: 'youtube', elementId: element.id },
     })),
 );

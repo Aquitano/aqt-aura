@@ -1,12 +1,12 @@
 import type { YoutubeToggles } from './youtube';
 
-/** Segment categories by the toggle that skips them. */
+/** Segment categories by the toggle that skips them, in the colors SponsorBlock uses. */
 export const SKIP_TOGGLES = {
-    'skip-sponsor': { category: 'sponsor', noun: 'sponsor' },
-    'skip-selfpromo': { category: 'selfpromo', noun: 'self-promotion' },
-    'skip-interaction': { category: 'interaction', noun: 'reminder' },
-    'skip-intro': { category: 'intro', noun: 'intro' },
-    'skip-outro': { category: 'outro', noun: 'outro' },
+    'skip-sponsor': { category: 'sponsor', noun: 'sponsor', color: '#00d400' },
+    'skip-selfpromo': { category: 'selfpromo', noun: 'self-promotion', color: '#ffff00' },
+    'skip-interaction': { category: 'interaction', noun: 'reminder', color: '#cc00ff' },
+    'skip-intro': { category: 'intro', noun: 'intro', color: '#00ffff' },
+    'skip-outro': { category: 'outro', noun: 'outro', color: '#0202ed' },
 } as const;
 
 export type SkipToggle = keyof typeof SKIP_TOGGLES;
@@ -61,23 +61,20 @@ export function parseSegments(response: unknown, videoId: string): Segment[] {
     });
 }
 
-/** The enabled segment playing at `time`, ignoring segments made for a different cut of the video. */
-export function findSegment(
-    segments: readonly Segment[],
-    toggles: YoutubeToggles,
-    time: number,
-    duration: number,
-): Segment | undefined {
+/** Enabled segments that fit the video, leaving out those made for a different cut of it. */
+export function usableSegments(segments: readonly Segment[], toggles: YoutubeToggles, duration: number): Segment[] {
     // Livestreams have no fixed length to check segments against.
-    if (!Number.isFinite(duration)) return undefined;
-    return segments.find(
-        ({ toggle, start, end, videoDuration }) =>
+    if (!Number.isFinite(duration)) return [];
+    return segments.filter(
+        ({ toggle, end, videoDuration }) =>
             toggles[toggle] &&
-            time >= start &&
-            time < Math.min(end, duration) &&
             end <= duration + DURATION_TOLERANCE_S &&
             (videoDuration === 0 || Math.abs(videoDuration - duration) <= DURATION_TOLERANCE_S),
     );
+}
+
+export function segmentAt(segments: readonly Segment[], time: number, duration: number): Segment | undefined {
+    return segments.find(({ start, end }) => time >= start && time < Math.min(end, duration));
 }
 
 async function sha256Hex(text: string): Promise<string> {

@@ -1,6 +1,14 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { getMainVideo, getRenderedVideoId, getWatchVideoId } from './playback';
-import { fetchSegments, findSegment, isSkippingEnabled, SKIP_TOGGLES, type Segment } from './sponsor-block';
+import { removeTimeline, renderTimeline } from './segment-timeline';
+import {
+    fetchSegments,
+    isSkippingEnabled,
+    segmentAt,
+    SKIP_TOGGLES,
+    usableSegments,
+    type Segment,
+} from './sponsor-block';
 import type { YoutubeToggles } from './youtube';
 
 const NOTICE_ID = 'aqt-skip-notice';
@@ -38,10 +46,11 @@ const STYLES = `
 }
 `;
 
-/** Jumps over the segments the user turned on and offers to undo each jump. */
+/** Marks the segments the user turned on, jumps over them and offers to undo each jump. */
 export class SegmentSkipper {
     private videoId: string | null = null;
     private segments: readonly Segment[] = [];
+    private readonly undone = new Set<Segment>();
     private notice: HTMLElement | null = null;
     private noticeTimer: number | undefined;
 
@@ -54,31 +63,49 @@ export class SegmentSkipper {
         ctx.onInvalidated(() => {
             this.hideNotice();
             document.getElementById(STYLE_ID)?.remove();
+            removeTimeline();
         });
     }
 
-    /** Loads the segments of the current video once; cheap to call repeatedly. */
+    /** Loads the segments of the current video once and keeps the timeline current; cheap to call repeatedly. */
     async update(): Promise<void> {
         const videoId = getWatchVideoId();
-        if (videoId === this.videoId || (videoId && !isSkippingEnabled(this.getToggles()))) return;
+        const isNewVideo = videoId !== this.videoId;
+        if (isNewVideo && (!videoId || isSkippingEnabled(this.getToggles()))) {
+            this.videoId = videoId;
+            this.segments = [];
+            this.undone.clear();
+            this.hideNotice();
+            const segments = videoId ? await fetchSegments(videoId) : [];
+            if (videoId !== this.videoId) return;
+            this.segments = segments;
+        }
+        this.renderTimeline();
+    }
 
-        this.videoId = videoId;
-        this.segments = [];
-        this.hideNotice();
-        if (!videoId) return;
+    private renderTimeline(): void {
+        const video = getMainVideo();
+        // During an ad the element reports the ad's length; the timeline is hidden then anyway.
+        if (video?.closest('.ad-showing')) return;
+        renderTimeline(video && this.isOnScreen() ? this.usableSegments(video) : [], video?.duration ?? 0);
+    }
 
-        const segments = await fetchSegments(videoId);
-        if (videoId === this.videoId) this.segments = segments;
+    private usableSegments(video: HTMLVideoElement): Segment[] {
+        return usableSegments(this.segments, this.getToggles(), video.duration);
+    }
+
+    // The previous video keeps playing in the same element for a moment after the URL changes.
+    private isOnScreen(): boolean {
+        return this.videoId !== null && this.videoId === getWatchVideoId() && this.videoId === getRenderedVideoId();
     }
 
     private readonly onTimeUpdate = (event: Event): void => {
         const video = event.target;
         if (this.segments.length === 0 || !(video instanceof HTMLVideoElement) || video !== getMainVideo()) return;
-        // Ads and the previous video play in the same element.
-        if (this.videoId !== getWatchVideoId() || this.videoId !== getRenderedVideoId()) return;
-        if (video.closest('.ad-showing')) return;
+        if (!this.isOnScreen() || video.closest('.ad-showing')) return;
 
-        const segment = findSegment(this.segments, this.getToggles(), video.currentTime, video.duration);
+        const pending = this.usableSegments(video).filter((segment) => !this.undone.has(segment));
+        const segment = segmentAt(pending, video.currentTime, video.duration);
         if (!segment) return;
 
         video.currentTime = Math.min(segment.end, video.duration);
@@ -105,7 +132,7 @@ export class SegmentSkipper {
         undo.textContent = 'Undo';
         undo.addEventListener('click', (event) => {
             event.stopPropagation();
-            this.segments = this.segments.filter((other) => other !== segment);
+            this.undone.add(segment);
             video.currentTime = segment.start;
             this.hideNotice();
         });
