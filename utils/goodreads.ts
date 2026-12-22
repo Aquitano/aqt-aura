@@ -15,6 +15,8 @@ export interface GoodlibSettings {
 }
 
 export interface SourceMeta {
+    readonly name: string;
+    /** Short form for the chips on book pages. */
     readonly label: string;
     readonly glyph: string;
 }
@@ -51,9 +53,9 @@ export const goodlibSettingsItem = storage.defineItem<StoredGoodlibSettings>('lo
 });
 
 export const SOURCE_META: Readonly<Record<SourceKey, SourceMeta>> = Object.freeze({
-    zlib: Object.freeze({ label: 'Z-Lib', glyph: 'Z' }),
-    anna: Object.freeze({ label: "Anna's", glyph: 'A' }),
-    gutenberg: Object.freeze({ label: 'Gutenberg', glyph: 'PG' }),
+    zlib: Object.freeze({ name: 'Z-Library', label: 'Z-Lib', glyph: 'Z' }),
+    anna: Object.freeze({ name: "Anna's Archive", label: "Anna's", glyph: 'A' }),
+    gutenberg: Object.freeze({ name: 'Project Gutenberg', label: 'Gutenberg', glyph: 'PG' }),
 });
 
 const SITE_CONFIGS: Readonly<Record<SiteKey, SiteConfig>> = Object.freeze({

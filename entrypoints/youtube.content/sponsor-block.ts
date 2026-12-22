@@ -1,4 +1,4 @@
-import type { YoutubeToggles } from './youtube';
+import type { YoutubeToggleId, YoutubeToggles } from '@/utils/youtube';
 
 /** Segment categories by the toggle that skips them, in the colors SponsorBlock uses. */
 export const SKIP_TOGGLES = {
@@ -7,7 +7,7 @@ export const SKIP_TOGGLES = {
     'skip-interaction': { category: 'interaction', noun: 'reminder', color: '#cc00ff' },
     'skip-intro': { category: 'intro', noun: 'intro', color: '#00ffff' },
     'skip-outro': { category: 'outro', noun: 'outro', color: '#0202ed' },
-} as const;
+} as const satisfies Partial<Record<YoutubeToggleId, object>>;
 
 export type SkipToggle = keyof typeof SKIP_TOGGLES;
 

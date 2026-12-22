@@ -1,5 +1,5 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import { YOUTUBE_ELEMENTS, type PageType, type YoutubeElement, type YoutubeToggles } from './youtube';
+import { YOUTUBE_ELEMENTS, type PageType, type YoutubeElement, type YoutubeToggles } from '@/utils/youtube';
 
 const STYLE_ID = 'aqt-youtube-tweaks';
 const XPATH_HIDDEN_ATTR = 'data-aqt-hidden';

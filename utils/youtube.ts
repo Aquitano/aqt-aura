@@ -9,8 +9,10 @@ export const PAGE_TYPES = {
 
 export type PageType = (typeof PAGE_TYPES)[keyof typeof PAGE_TYPES];
 
+export type YoutubeToggleId = (typeof ELEMENTS)[number]['id'];
+
 /** Enabled YouTube tweaks by element id; absent means off. */
-export type YoutubeToggles = Record<string, boolean>;
+export type YoutubeToggles = Partial<Record<YoutubeToggleId, boolean>>;
 
 export const youtubeTogglesItem = storage.defineItem<YoutubeToggles>('local:youtube_toggles', { fallback: {} });
 
@@ -33,13 +35,9 @@ export interface StyleRule {
     readonly value: string;
 }
 
-/**
- * A user-toggleable tweak. Some also have, or only are, a behavior in utils/youtube-behaviors.ts
- * (redirect-shorts, pause-channel-trailer, disable-autoplay, and closing panels hidden by their rule),
- * in utils/segment-skipper.ts (skip-*) or in utils/dislike-count.ts (show-dislikes).
- */
-export interface YoutubeElement {
-    readonly id: string;
+/** A user-toggleable tweak. Some also have, or only are, a behavior in entrypoints/youtube.content/. */
+export interface YoutubeElement<Id extends string = string> {
+    readonly id: Id;
     readonly label: string;
     readonly category: YoutubeCategory;
     /** Pages the tweak applies to; empty means every page. */
@@ -69,7 +67,7 @@ export function getPageType(url: URL): PageType | null {
     return null;
 }
 
-export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
+const ELEMENTS = [
     // Header
     {
         id: 'logo',
@@ -786,4 +784,6 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
         category: 'Other',
         pageTypes: [PAGE_TYPES.CHANNEL],
     },
-];
+] as const satisfies readonly YoutubeElement[];
+
+export const YOUTUBE_ELEMENTS: readonly YoutubeElement<YoutubeToggleId>[] = ELEMENTS;

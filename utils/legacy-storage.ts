@@ -1,5 +1,5 @@
 import { localDateKey, timeLimitsItem, usageItem, type TimeLimit } from './time-limits';
-import { youtubeTogglesItem, type YoutubeToggles } from './youtube';
+import { youtubeTogglesItem } from './youtube';
 
 // Earlier builds wrote these raw browser.storage keys. The time-limit keys carried a literal "local:"
 // prefix, so WXT addresses them as "local:local:...".
@@ -15,7 +15,8 @@ export async function migrateLegacyStorage(): Promise<void> {
 
 // Two toggles hid the same related-video tabs; only video-tabs remains.
 async function migrateRelatedTabsToggle(): Promise<void> {
-    const { 'video-related-categories': enabled, ...toggles } = await youtubeTogglesItem.getValue();
+    const stored: Record<string, boolean | undefined> = await youtubeTogglesItem.getValue();
+    const { 'video-related-categories': enabled, ...toggles } = stored;
     if (enabled === undefined) return;
     await youtubeTogglesItem.setValue(enabled ? { ...toggles, 'video-tabs': true } : toggles);
 }
@@ -44,8 +45,8 @@ async function migrateLegacyKeys(): Promise<void> {
     await storage.removeItems([LEGACY_YOUTUBE_ELEMENTS, LEGACY_TIME_LIMITS, LEGACY_DAILY_USAGE, LEGACY_RESET_DATE]);
 }
 
-export function togglesFromLegacyElements(elements: readonly unknown[]): YoutubeToggles {
-    const toggles: YoutubeToggles = {};
+export function togglesFromLegacyElements(elements: readonly unknown[]): Record<string, boolean> {
+    const toggles: Record<string, boolean> = {};
     for (const element of elements) {
         if (typeof element !== 'object' || element === null) continue;
         const { id, checked } = element as { id?: unknown; checked?: unknown };

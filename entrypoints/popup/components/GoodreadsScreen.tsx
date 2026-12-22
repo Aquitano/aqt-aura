@@ -3,9 +3,9 @@ import {
     goodlibSettingsItem,
     mergeSettings,
     SOURCE_KEYS,
+    SOURCE_META,
     type StoredGoodlibSettings,
 } from '@/utils/goodreads';
-import { SOURCE_LABELS } from '../entries';
 import { useStorageItem } from '../hooks/useStorageItem';
 import { ScreenHeader } from './ScreenHeader';
 
@@ -14,8 +14,8 @@ interface GoodreadsScreenProps {
 }
 
 const DOMAIN_FIELDS = [
-    { key: 'zlibDomain', label: `${SOURCE_LABELS.zlib} domain` },
-    { key: 'annaDomain', label: `${SOURCE_LABELS.anna} domain` },
+    { key: 'zlibDomain', label: `${SOURCE_META.zlib.name} domain` },
+    { key: 'annaDomain', label: `${SOURCE_META.anna.name} domain` },
 ] as const;
 
 export function GoodreadsScreen({ onBack }: GoodreadsScreenProps) {
@@ -37,7 +37,7 @@ export function GoodreadsScreen({ onBack }: GoodreadsScreenProps) {
                     <div className="bleed">
                         {SOURCE_KEYS.map((source, index) => (
                             <label key={source} className="row">
-                                <span className="row-label">{SOURCE_LABELS[source]}</span>
+                                <span className="row-label">{SOURCE_META[source].name}</span>
                                 <input
                                     type="checkbox"
                                     role="switch"

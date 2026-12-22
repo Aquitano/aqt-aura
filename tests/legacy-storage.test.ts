@@ -47,7 +47,7 @@ describe('migrateLegacyStorage', () => {
     });
 
     it('carries the removed related-tabs toggle over to video-tabs', async () => {
-        await youtubeTogglesItem.setValue({ ads: true, 'video-related-categories': true });
+        await fakeBrowser.storage.local.set({ youtube_toggles: { ads: true, 'video-related-categories': true } });
 
         await migrateLegacyStorage();
 

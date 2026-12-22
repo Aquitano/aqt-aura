@@ -9,7 +9,7 @@ import {
     normalizePlaybackSpeed,
     PLAYBACK_SPEED_STEP,
     type PlaybackManager,
-} from './playback';
+} from '@/utils/playback';
 
 const ROOT_ID = 'aqt-speed-control';
 const STYLE_ID = 'aqt-speed-control-style';

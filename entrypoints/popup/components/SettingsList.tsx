@@ -1,12 +1,6 @@
-import { blinkistAutosaveItem, getBlinkistBooksIndex } from '@/utils/blinkist';
-import { getEnabledSources, goodlibSettingsItem, mergeSettings } from '@/utils/goodreads';
-import { formatPlaybackSpeed, playbackSpeedItem } from '@/utils/playback';
-import { currentLimits, timeLimitsItem } from '@/utils/time-limits';
-import { youtubeTogglesItem } from '@/utils/youtube';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { ENTRIES, searchEntries, type Entry, type EntryTarget, type FeatureScreen } from '../entries';
+import { count, ENTRIES, searchEntries, useSettings, type Entry, type ScreenEntry } from '../entries';
 import { useEscape } from '../hooks/useEscape';
-import { useStorageItem } from '../hooks/useStorageItem';
 import { Icon } from './Icon';
 
 interface SettingsListProps {
@@ -14,36 +8,25 @@ interface SettingsListProps {
     readonly onQueryChange: (query: string) => void;
     readonly activeId: string | null;
     readonly onActiveChange: (id: string | null) => void;
-    readonly onOpen: (screen: FeatureScreen) => void;
+    readonly onOpen: (entry: ScreenEntry) => void;
 }
 
 const GROUPS = [...new Set(ENTRIES.map((entry) => entry.group))];
 
 const KEY_STEPS: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 };
 
-function count(amount: number, noun: string): string {
-    return `${amount} ${noun}${amount === 1 ? '' : 's'}`;
-}
-
 function scrollToRow(id: string) {
     document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
 }
 
 export function SettingsList({ query, onQueryChange, activeId, onActiveChange, onOpen }: SettingsListProps) {
-    const [youtube, setYoutube, youtubeLoaded] = useStorageItem(youtubeTogglesItem);
-    const [goodlib, setGoodlib, goodlibLoaded] = useStorageItem(goodlibSettingsItem);
-    const [autosave, setAutosave, autosaveLoaded] = useStorageItem(blinkistAutosaveItem);
-    const [speed, , speedLoaded] = useStorageItem(playbackSpeedItem);
-    const [limits, , limitsLoaded] = useStorageItem(timeLimitsItem);
-    const [bookCount, setBookCount] = useState<number | null>(null);
+    const settings = useSettings();
     // The rows that were on when the filter was opened: a row switched off stays, so it can be switched back.
     const [onlyOn, setOnlyOn] = useState<ReadonlySet<string> | null>(null);
     const input = useRef<HTMLInputElement>(null);
     const list = useRef<HTMLDivElement>(null);
 
-    // Toggling before the stored value has arrived would overwrite it.
-    const loaded = youtubeLoaded && goodlibLoaded && autosaveLoaded && speedLoaded && limitsLoaded;
-    const bookSources = mergeSettings(goodlib);
+    const { loaded } = settings;
     const hasQuery = query.trim() !== '';
     const matches = useMemo(() => (hasQuery ? searchEntries(query) : ENTRIES), [hasQuery, query]);
     const visible = loaded ? matches.filter((entry) => !onlyOn || onlyOn.has(entry.id)) : [];
@@ -54,61 +37,16 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
     const active = visible.at(activeIndex);
 
     useEffect(() => {
-        void getBlinkistBooksIndex().then((books) => setBookCount(books.length));
-    }, []);
-
-    useEffect(() => {
         const selected = list.current?.querySelector('[aria-selected="true"]');
         if (loaded && selected) scrollToRow(selected.id);
     }, [loaded]);
 
-    const isOn = (target: EntryTarget): boolean => {
-        switch (target.kind) {
-            case 'youtube':
-                return youtube[target.elementId] === true;
-            case 'bookSource':
-                return bookSources[`${target.source}Enabled`];
-            case 'blinkistAutosave':
-                return autosave;
-            case 'screen':
-                return false;
-        }
-    };
+    const isOn = (entry: Entry) => 'isOn' in entry && entry.isOn(settings);
+    const onEntries = ENTRIES.filter(isOn);
 
-    const activate = ({ target }: Entry) => {
-        switch (target.kind) {
-            case 'youtube':
-                setYoutube(({ [target.elementId]: wasOn, ...rest }) =>
-                    wasOn ? rest : { ...rest, [target.elementId]: true },
-                );
-                return;
-            case 'bookSource':
-                setGoodlib((current) => {
-                    const key = `${target.source}Enabled` as const;
-                    return { ...current, [key]: !mergeSettings(current)[key] };
-                });
-                return;
-            case 'blinkistAutosave':
-                setAutosave((current) => !current);
-                return;
-            case 'screen':
-                onOpen(target.screen);
-        }
-    };
-
-    const screenStatus = (screen: FeatureScreen): string => {
-        switch (screen) {
-            case 'speed':
-                return formatPlaybackSpeed(speed);
-            case 'timelimits': {
-                const sites = currentLimits(limits).length;
-                return sites > 0 ? count(sites, 'site') : 'None set';
-            }
-            case 'goodreads':
-                return count(getEnabledSources(bookSources).length, 'source');
-            case 'blinkist':
-                return bookCount === null ? '' : count(bookCount, 'book');
-        }
+    const activate = (entry: Entry) => {
+        if ('Screen' in entry) onOpen(entry);
+        else entry.toggle(settings);
     };
 
     const showFromTop = () => {
@@ -150,11 +88,8 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
         }
     };
 
-    const onEntries = ENTRIES.filter((entry) => isOn(entry.target));
-
     const renderRow = (entry: Entry) => {
-        const { target } = entry;
-        const isToggle = target.kind !== 'screen';
+        const isToggle = 'isOn' in entry;
         return (
             <div
                 key={entry.id}
@@ -162,7 +97,7 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
                 role="option"
                 className="row"
                 aria-selected={entry === active}
-                aria-checked={isToggle ? isOn(target) : undefined}
+                aria-checked={isToggle ? isOn(entry) : undefined}
                 onClick={() => {
                     onActiveChange(entry.id);
                     activate(entry);
@@ -176,7 +111,7 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
                     </>
                 ) : (
                     <>
-                        <span className="row-note">{screenStatus(target.screen)}</span>
+                        <span className="row-note">{entry.status(settings)}</span>
                         <Icon name="open" />
                     </>
                 )}
@@ -187,7 +122,7 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
     const renderGroup = (group: string) => {
         const entries = visible.filter((entry) => entry.group === group);
         if (entries.length === 0) return null;
-        const onCount = entries.filter((entry) => isOn(entry.target)).length;
+        const onCount = entries.filter(isOn).length;
         return (
             <div key={group} role="group" aria-label={group} className="group">
                 <div className="group-heading" aria-hidden="true">

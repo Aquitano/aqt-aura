@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { shortsToWatchUrl } from '@/utils/youtube-behaviors';
-import { buildStylesheet } from '@/utils/youtube-hider';
+import { shortsToWatchUrl } from '@/entrypoints/youtube.content/behaviors';
+import { buildStylesheet } from '@/entrypoints/youtube.content/element-hider';
 import { getPageType, PAGE_TYPES, YOUTUBE_ELEMENTS, type YoutubeElement } from '@/utils/youtube';
 
 const page = (path: string) => getPageType(new URL(path, 'https://www.youtube.com'));
