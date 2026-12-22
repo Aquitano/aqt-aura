@@ -4,7 +4,6 @@ import type { YoutubeToggles } from './youtube';
 
 const API_URL = 'https://returnyoutubedislikeapi.com/votes';
 const COUNT_ID = 'aqt-dislike-count';
-const BUTTON_SELECTOR = 'ytd-watch-metadata dislike-button-view-model button';
 
 /** Shows the estimated dislike count from Return YouTube Dislike in the dislike button. */
 export class DislikeCount {
@@ -38,7 +37,10 @@ export class DislikeCount {
     }
 
     private mount(): void {
-        const button = document.querySelector<HTMLElement>(BUTTON_SELECTOR);
+        // The attribute keeps the count out of the previous video's button while navigating.
+        const button = document.querySelector<HTMLElement>(
+            `ytd-watch-metadata[video-id="${this.videoId}"] dislike-button-view-model button`,
+        );
         if (this.dislikes === null || !button || !this.getToggles()['show-dislikes']) return;
         if (button.querySelector(`#${COUNT_ID}`)) return;
 

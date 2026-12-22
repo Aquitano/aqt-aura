@@ -94,7 +94,7 @@ export class PlaybackManager {
 
         // After a navigation the owner block still shows the previous video until the new metadata
         // arrives; caching a verdict from it would pin the new video to the wrong speed.
-        const renderedVideo = document.querySelector('ytd-watch-flexy')?.getAttribute('video-id');
+        const renderedVideo = getRenderedVideoId();
         if (renderedVideo && renderedVideo !== key) return false;
 
         const channelName = document.querySelector(CHANNEL_NAME_SELECTOR)?.textContent?.trim();
@@ -108,6 +108,11 @@ export class PlaybackManager {
 export function getWatchVideoId(): string | null {
     const url = new URL(location.href);
     return url.pathname === '/watch' ? url.searchParams.get('v') : null;
+}
+
+/** Id of the video the watch page shows; lags behind the URL while navigating. */
+export function getRenderedVideoId(): string | null {
+    return document.querySelector('ytd-watch-flexy')?.getAttribute('video-id') ?? null;
 }
 
 function getVideoKey(): string {

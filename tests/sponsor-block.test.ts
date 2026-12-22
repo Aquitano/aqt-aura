@@ -35,6 +35,7 @@ describe('findSegment', () => {
         expect(findSegment(segments, toggles, 10, 100)).toBe(segments[0]);
         expect(findSegment(segments, toggles, 20, 100)).toBeUndefined();
         expect(findSegment(segments, {}, 10, 100)).toBeUndefined();
+        expect(findSegment([segment({ start: 90, end: 101 })], toggles, 100, 100)).toBeUndefined();
     });
 
     it('ignores segments made for a different cut of the video', () => {

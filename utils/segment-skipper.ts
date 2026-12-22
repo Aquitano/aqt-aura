@@ -1,5 +1,5 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import { getMainVideo, getWatchVideoId } from './playback';
+import { getMainVideo, getRenderedVideoId, getWatchVideoId } from './playback';
 import { fetchSegments, findSegment, isSkippingEnabled, SKIP_TOGGLES, type Segment } from './sponsor-block';
 import type { YoutubeToggles } from './youtube';
 
@@ -74,8 +74,9 @@ export class SegmentSkipper {
     private readonly onTimeUpdate = (event: Event): void => {
         const video = event.target;
         if (this.segments.length === 0 || !(video instanceof HTMLVideoElement) || video !== getMainVideo()) return;
-        // Ads play in the same element, and the URL changes before the player does.
-        if (this.videoId !== getWatchVideoId() || video.closest('.ad-showing')) return;
+        // Ads and the previous video play in the same element.
+        if (this.videoId !== getWatchVideoId() || this.videoId !== getRenderedVideoId()) return;
+        if (video.closest('.ad-showing')) return;
 
         const segment = findSegment(this.segments, this.getToggles(), video.currentTime, video.duration);
         if (!segment) return;

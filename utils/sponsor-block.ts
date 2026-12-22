@@ -68,11 +68,13 @@ export function findSegment(
     time: number,
     duration: number,
 ): Segment | undefined {
+    // Livestreams have no fixed length to check segments against.
+    if (!Number.isFinite(duration)) return undefined;
     return segments.find(
         ({ toggle, start, end, videoDuration }) =>
             toggles[toggle] &&
             time >= start &&
-            time < end &&
+            time < Math.min(end, duration) &&
             end <= duration + DURATION_TOLERANCE_S &&
             (videoDuration === 0 || Math.abs(videoDuration - duration) <= DURATION_TOLERANCE_S),
     );
