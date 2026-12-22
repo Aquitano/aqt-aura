@@ -1,4 +1,5 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
+import { getMainVideo } from './playback';
 import type { YoutubeToggles } from './youtube';
 
 const SHORTS_PATH = /^\/shorts\/([\w-]+)/;
@@ -38,7 +39,8 @@ export function closeHiddenPanels(toggles: YoutubeToggles): void {
 
 /** Switches YouTube's autoplay off, which also removes the "Up next" countdown after a video. */
 export function turnOffAutoplay(toggles: YoutubeToggles): void {
-    if (!toggles['disable-autoplay']) return;
+    // Home, search and channel pages carry an empty player whose button ignores clicks and stays on.
+    if (!toggles['disable-autoplay'] || !getMainVideo()?.readyState) return;
     document.querySelector<HTMLElement>('#movie_player .ytp-autonav-toggle-button[aria-checked="true"]')?.click();
 }
 
