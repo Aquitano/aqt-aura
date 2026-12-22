@@ -5,6 +5,7 @@ import { SpeedControl } from '@/utils/speed-control';
 import { closeHiddenPanels, pauseUnwantedPlayers, redirectShorts, turnOffAutoplay } from '@/utils/youtube-behaviors';
 import { getPageType, youtubeTogglesItem, type YoutubeToggles } from '@/utils/youtube';
 import { ElementHider } from '@/utils/youtube-hider';
+import { watchItem } from '@/utils/watch-item';
 
 const MAINTENANCE_INTERVAL_MS = 1000;
 
@@ -47,17 +48,13 @@ export default defineContentScript({
 
         pauseUnwantedPlayers(ctx, () => toggles);
 
-        const unwatchToggles = youtubeTogglesItem.watch((value) => {
+        watchItem(ctx, youtubeTogglesItem, (value) => {
             toggles = value;
             hider.apply(toggles);
             if (toggles['redirect-shorts']) redirectShorts();
             maintain();
         });
-        const unwatchSpeed = playbackSpeedItem.watch((value) => playback.setSpeed(value));
-        ctx.onInvalidated(() => {
-            unwatchToggles();
-            unwatchSpeed();
-        });
+        watchItem(ctx, playbackSpeedItem, (value) => playback.setSpeed(value));
 
         document.addEventListener('yt-navigate-finish', onNavigate, { signal: ctx.signal });
         // Fallback for navigations that do not emit yt-navigate-finish, e.g. on m.youtube.com.

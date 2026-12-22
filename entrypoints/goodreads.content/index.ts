@@ -19,6 +19,7 @@ import {
     type GoodlibSettings,
     type SourceKey,
 } from '@/utils/goodreads';
+import { watchItem } from '@/utils/watch-item';
 import './style.css';
 
 export default defineContentScript({
@@ -206,7 +207,7 @@ export default defineContentScript({
         refresh();
         observer.observe(document.body, { childList: true, subtree: true });
 
-        const unwatchSettings = goodlibSettingsItem.watch((value) => {
+        watchItem(ctx, goodlibSettingsItem, (value) => {
             settings = mergeSettings(value);
             refresh();
         });
@@ -221,7 +222,6 @@ export default defineContentScript({
         ctx.onInvalidated(() => {
             if (pendingUpdate !== null) cancelIdleCallback(pendingUpdate);
             observer.disconnect();
-            unwatchSettings();
             removeAllChips();
         });
     },
