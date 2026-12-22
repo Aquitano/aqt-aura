@@ -1,12 +1,12 @@
 import { SOURCE_KEYS, type SourceKey } from '@/utils/goodreads';
-import { YOUTUBE_CATEGORIES, YOUTUBE_ELEMENTS } from '@/utils/youtube';
+import { YOUTUBE_CATEGORIES, YOUTUBE_ELEMENTS, type YoutubeToggleId } from '@/utils/youtube';
 import Fuse from 'fuse.js';
 
 export type FeatureScreen = 'speed' | 'timelimits' | 'goodreads' | 'blinkist';
 
 export type EntryTarget =
     | { readonly kind: 'screen'; readonly screen: FeatureScreen }
-    | { readonly kind: 'youtube'; readonly elementId: string }
+    | { readonly kind: 'youtube'; readonly elementId: YoutubeToggleId }
     | { readonly kind: 'bookSource'; readonly source: SourceKey }
     | { readonly kind: 'blinkistAutosave' };
 
