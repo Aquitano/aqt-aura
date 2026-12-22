@@ -5,11 +5,6 @@ const STYLE_ID = 'aqt-youtube-tweaks';
 const XPATH_HIDDEN_ATTR = 'data-aqt-hidden';
 const XPATH_PASS_DELAY_MS = 250;
 
-interface XpathRule {
-    readonly xpath: string;
-    readonly pageTypes: readonly PageType[];
-}
-
 export function buildStylesheet(elements: readonly YoutubeElement[]): string {
     const rules: string[] = [];
 
@@ -45,12 +40,13 @@ function pageScope(pageTypes: readonly PageType[]): string {
 }
 
 /**
- * Applies the enabled YouTube tweaks. CSS rules cover almost everything and cost nothing after
- * injection; the few XPath-only rules are re-evaluated on DOM changes while one applies to the page.
+ * Applies the enabled YouTube tweaks. CSS rules cover almost everything; the few XPath-only rules are
+ * re-evaluated on DOM changes while one applies to the page.
  */
 export class ElementHider {
     private readonly style = document.createElement('style');
-    private xpathRules: XpathRule[] = [];
+    private enabled: readonly YoutubeElement[] = [];
+    private xpaths: readonly string[] = [];
     private observer: MutationObserver | null = null;
     private pageType: PageType | null = null;
     private passTimer: number | undefined;
@@ -61,19 +57,28 @@ export class ElementHider {
     }
 
     apply(toggles: YoutubeToggles): void {
-        const enabled = YOUTUBE_ELEMENTS.filter((element) => toggles[element.id]);
-
-        this.style.textContent = buildStylesheet(enabled);
-        this.ensureStyleMounted();
-
-        this.xpathRules = enabled.flatMap(({ xpath, pageTypes }) => (xpath ? [{ xpath, pageTypes }] : []));
-        this.syncXpathRules();
+        this.enabled = YOUTUBE_ELEMENTS.filter((element) => toggles[element.id]);
+        this.render();
     }
 
     setPageType(pageType: PageType | null): void {
         this.pageType = pageType;
         document.documentElement.dataset.aqtPage = pageType ?? 'other';
+        this.render();
+    }
+
+    private render(): void {
+        const active = this.enabled.filter(
+            ({ pageTypes }) => pageTypes.length === 0 || (this.pageType !== null && pageTypes.includes(this.pageType)),
+        );
+
+        // Rules for other pages are left out, not just scoped: the browser re-checks a :has() rule on DOM
+        // changes even where its scope can never match.
+        const css = buildStylesheet(active);
+        if (this.style.textContent !== css) this.style.textContent = css;
         this.ensureStyleMounted();
+
+        this.xpaths = active.flatMap(({ xpath }) => xpath ?? []);
         this.syncXpathRules();
     }
 
@@ -83,14 +88,8 @@ export class ElementHider {
         }
     }
 
-    private activeXpathRules(): XpathRule[] {
-        return this.xpathRules.filter(
-            ({ pageTypes }) => pageTypes.length === 0 || (this.pageType !== null && pageTypes.includes(this.pageType)),
-        );
-    }
-
     private syncXpathRules(): void {
-        if (this.activeXpathRules().length === 0) {
+        if (this.xpaths.length === 0) {
             this.observer?.disconnect();
             this.observer = null;
             restoreXpathMatches();
@@ -116,7 +115,7 @@ export class ElementHider {
     }
 
     private runXpathPass(): void {
-        const matches = new Set(this.activeXpathRules().flatMap(({ xpath }) => selectByXPath(xpath)));
+        const matches = new Set(this.xpaths.flatMap(selectByXPath));
 
         // YouTube reuses menu items and feed cards for other content, so a hidden node can stop matching.
         restoreXpathMatches((node) => !matches.has(node));

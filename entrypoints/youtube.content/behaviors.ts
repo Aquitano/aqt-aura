@@ -1,4 +1,5 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
+import { getMainVideo } from '@/utils/playback';
 import type { YoutubeToggles } from '@/utils/youtube';
 
 const SHORTS_PATH = /^\/shorts\/([\w-]+)/;
@@ -27,11 +28,13 @@ const DOCKED_PANELS = [
  * column; YouTube only gives the space back to the player when the panel is closed.
  */
 export function closeHiddenPanels(toggles: YoutubeToggles): void {
+    const watchPage = document.getElementsByTagName('ytd-watch-flexy').item(0);
+    if (!watchPage?.hasAttribute('fixed-panel-expanded')) return;
     for (const [id, targetId] of DOCKED_PANELS) {
         if (!toggles[id]) continue;
-        document
+        watchPage
             .querySelector<HTMLElement>(
-                `ytd-watch-flexy[fixed-panel-expanded] [target-id="${targetId}"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] #visibility-button button`,
+                `[target-id="${targetId}"][visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"] #visibility-button button`,
             )
             ?.click();
     }
@@ -39,7 +42,8 @@ export function closeHiddenPanels(toggles: YoutubeToggles): void {
 
 /** Switches YouTube's autoplay off, which also removes the "Up next" countdown after a video. */
 export function turnOffAutoplay(toggles: YoutubeToggles): void {
-    if (!toggles['disable-autoplay']) return;
+    // Home, search and channel pages carry an empty player whose button ignores clicks and stays on.
+    if (!toggles['disable-autoplay'] || !getMainVideo()?.readyState) return;
     document.querySelector<HTMLElement>('#movie_player .ytp-autonav-toggle-button[aria-checked="true"]')?.click();
 }
 
