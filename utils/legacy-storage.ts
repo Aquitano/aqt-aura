@@ -9,6 +9,18 @@ const LEGACY_DAILY_USAGE = 'local:local:daily_usage';
 const LEGACY_RESET_DATE = 'local:local:last_reset_date';
 
 export async function migrateLegacyStorage(): Promise<void> {
+    await migrateLegacyKeys();
+    await migrateRelatedTabsToggle();
+}
+
+// Two toggles hid the same related-video tabs; only video-tabs remains.
+async function migrateRelatedTabsToggle(): Promise<void> {
+    const { 'video-related-categories': enabled, ...toggles } = await youtubeTogglesItem.getValue();
+    if (enabled === undefined) return;
+    await youtubeTogglesItem.setValue(enabled ? { ...toggles, 'video-tabs': true } : toggles);
+}
+
+async function migrateLegacyKeys(): Promise<void> {
     const [elements, limits, usage, resetDate] = await Promise.all([
         storage.getItem<unknown>(LEGACY_YOUTUBE_ELEMENTS),
         storage.getItem<unknown>(LEGACY_TIME_LIMITS),

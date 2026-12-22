@@ -46,6 +46,14 @@ describe('migrateLegacyStorage', () => {
         expect(await fakeBrowser.storage.local.get(null)).toEqual({});
     });
 
+    it('carries the removed related-tabs toggle over to video-tabs', async () => {
+        await youtubeTogglesItem.setValue({ ads: true, 'video-related-categories': true });
+
+        await migrateLegacyStorage();
+
+        expect(await youtubeTogglesItem.getValue()).toEqual({ ads: true, 'video-tabs': true });
+    });
+
     it('leaves current data alone when there is nothing to migrate', async () => {
         await youtubeTogglesItem.setValue({ ads: true });
 
