@@ -1,5 +1,5 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import type { YoutubeToggles } from './youtube';
+import type { YoutubeToggles } from '@/utils/youtube';
 
 const SHORTS_PATH = /^\/shorts\/([\w-]+)/;
 

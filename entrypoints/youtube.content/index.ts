@@ -1,10 +1,10 @@
-import { DislikeCount } from '@/utils/dislike-count';
+import { DislikeCount } from './dislike-count';
 import { PlaybackManager, playbackSpeedItem } from '@/utils/playback';
-import { SegmentSkipper } from '@/utils/segment-skipper';
-import { SpeedControl } from '@/utils/speed-control';
-import { closeHiddenPanels, pauseUnwantedPlayers, redirectShorts, turnOffAutoplay } from '@/utils/youtube-behaviors';
+import { SegmentSkipper } from './segment-skipper';
+import { SpeedControl } from './speed-control';
+import { closeHiddenPanels, pauseUnwantedPlayers, redirectShorts, turnOffAutoplay } from './behaviors';
 import { getPageType, youtubeTogglesItem, type YoutubeToggles } from '@/utils/youtube';
-import { ElementHider } from '@/utils/youtube-hider';
+import { ElementHider } from './element-hider';
 
 const MAINTENANCE_INTERVAL_MS = 1000;
 

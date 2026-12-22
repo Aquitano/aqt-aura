@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSegments, segmentAt, usableSegments, type Segment } from '@/utils/sponsor-block';
+import { parseSegments, segmentAt, usableSegments, type Segment } from '@/entrypoints/youtube.content/sponsor-block';
 
 const segment = (overrides: Partial<Segment> = {}): Segment => ({
     toggle: 'skip-sponsor',

@@ -1,6 +1,6 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { ensureStyle } from './ensure-style';
-import { getMainVideo, getRenderedVideoId, getWatchVideoId } from './playback';
+import { getMainVideo, getRenderedVideoId, getWatchVideoId } from '@/utils/playback';
 import { removeTimeline, renderTimeline } from './segment-timeline';
 import {
     fetchSegments,
@@ -10,7 +10,7 @@ import {
     usableSegments,
     type Segment,
 } from './sponsor-block';
-import type { YoutubeToggles } from './youtube';
+import type { YoutubeToggles } from '@/utils/youtube';
 
 const NOTICE_ID = 'aqt-skip-notice';
 const STYLE_ID = 'aqt-skip-notice-style';

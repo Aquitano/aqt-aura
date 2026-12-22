@@ -1,6 +1,6 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import { getWatchVideoId } from './playback';
-import type { YoutubeToggles } from './youtube';
+import { getWatchVideoId } from '@/utils/playback';
+import type { YoutubeToggles } from '@/utils/youtube';
 
 export interface Votes {
     readonly likes: number;

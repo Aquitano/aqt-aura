@@ -1,4 +1,4 @@
-import type { YoutubeToggles } from './youtube';
+import type { YoutubeToggles } from '@/utils/youtube';
 
 /** Segment categories by the toggle that skips them, in the colors SponsorBlock uses. */
 export const SKIP_TOGGLES = {
