@@ -100,8 +100,10 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
         switch (screen) {
             case 'speed':
                 return formatPlaybackSpeed(speed);
-            case 'timelimits':
-                return limits.length > 0 ? count(currentLimits(limits).length, 'site') : 'None set';
+            case 'timelimits': {
+                const sites = currentLimits(limits).length;
+                return sites > 0 ? count(sites, 'site') : 'None set';
+            }
             case 'goodreads':
                 return count(getEnabledSources(bookSources).length, 'source');
             case 'blinkist':

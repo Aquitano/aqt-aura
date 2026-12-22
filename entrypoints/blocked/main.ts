@@ -1,6 +1,6 @@
 import {
     currentLimits,
-    findLimit,
+    findLimits,
     getDomainFromUrl,
     isOverLimit,
     timeLimitsItem,
@@ -20,8 +20,8 @@ document.getElementById('close')?.addEventListener('click', () => {
 async function update(): Promise<void> {
     if (!domain) return;
     const [limits, usage] = await Promise.all([timeLimitsItem.getValue(), usageItem.getValue()]);
-    const limit = findLimit(currentLimits(limits), domain);
-    if (!limit || !isOverLimit(usage, limit)) {
+    const limit = findLimits(currentLimits(limits), domain).find((candidate) => isOverLimit(usage, candidate));
+    if (!limit) {
         location.replace(url);
         return;
     }
@@ -34,7 +34,6 @@ async function update(): Promise<void> {
 
 timeLimitsItem.watch(() => void update());
 // The tab may still be open the next day.
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void update();
-});
+document.addEventListener('visibilitychange', () => void update());
+window.addEventListener('focus', () => void update());
 void update();

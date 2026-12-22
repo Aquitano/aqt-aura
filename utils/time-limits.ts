@@ -114,8 +114,9 @@ function nextDateKey(now: number): string {
     return localDateKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1));
 }
 
-export function findLimit(limits: readonly TimeLimit[], hostname: string): TimeLimit | undefined {
-    return limits.find((limit) => matchesDomain(hostname, limit.domain));
+/** Every limit that covers the host: a subdomain can have its own next to the one of its parent. */
+export function findLimits(limits: readonly TimeLimit[], hostname: string): TimeLimit[] {
+    return limits.filter((limit) => matchesDomain(hostname, limit.domain));
 }
 
 export function usedMinutes(ledger: UsageLedger, domain: string, today: string = localDateKey()): number {

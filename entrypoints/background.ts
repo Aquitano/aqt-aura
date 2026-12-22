@@ -1,7 +1,7 @@
 import { migrateLegacyStorage } from '@/utils/legacy-storage';
 import {
     currentLimits,
-    findLimit,
+    findLimits,
     getDomainFromUrl,
     isOverLimit,
     recordUsage,
@@ -97,19 +97,19 @@ async function tick(): Promise<void> {
 async function getDomainsInUse(limits: readonly TimeLimit[]): Promise<string[]> {
     const [focusedTab, audibleTabs] = await Promise.all([getFocusedTab(), browser.tabs.query({ audible: true })]);
     const tabs = focusedTab ? [focusedTab, ...audibleTabs] : audibleTabs;
-    return [...new Set(tabs.flatMap((tab) => findTabLimit(limits, tab)?.domain ?? []))];
+    return [...new Set(tabs.flatMap((tab) => findTabLimits(limits, tab).map(({ domain }) => domain)))];
 }
 
 // Replacing the page, unlike covering it, leaves nothing on the site that could be removed again.
 async function blockTabs(limits: readonly TimeLimit[], ledger: UsageLedger): Promise<void> {
-    if (!limits.some((limit) => isOverLimit(ledger, limit))) return;
+    const used = limits.filter((limit) => isOverLimit(ledger, limit));
+    if (used.length === 0) return;
 
     // A discarded tab loads its page again when it is opened, which leads back here.
     const tabs = await browser.tabs.query({ discarded: false });
     await Promise.allSettled(
         tabs.map((tab) => {
-            const limit = findTabLimit(limits, tab);
-            if (!limit || !isOverLimit(ledger, limit) || !tab.url || tab.id === undefined) return undefined;
+            if (!tab.url || tab.id === undefined || findTabLimits(used, tab).length === 0) return undefined;
             // Private tabs cannot show extension pages.
             if (tab.incognito) return browser.tabs.remove(tab.id);
             const url = `${browser.runtime.getURL('/blocked.html')}?${new URLSearchParams({ url: tab.url })}`;
@@ -118,9 +118,9 @@ async function blockTabs(limits: readonly TimeLimit[], ledger: UsageLedger): Pro
     );
 }
 
-function findTabLimit(limits: readonly TimeLimit[], tab: Browser.tabs.Tab): TimeLimit | undefined {
+function findTabLimits(limits: readonly TimeLimit[], tab: Browser.tabs.Tab): TimeLimit[] {
     const domain = tab.url ? getDomainFromUrl(tab.url) : null;
-    return domain ? findLimit(limits, domain) : undefined;
+    return domain ? findLimits(limits, domain) : [];
 }
 
 // The alarm fires as often as an idle worker is stopped, so a permanent one would keep it running all day.

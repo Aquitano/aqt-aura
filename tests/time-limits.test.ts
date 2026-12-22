@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     changeLimit,
     currentLimits,
-    findLimit,
+    findLimits,
     getDomainFromUrl,
     isOverLimit,
     localDateKey,
@@ -128,8 +128,10 @@ describe('usage checks', () => {
         expect(isOverLimit({ date: TODAY, minutes: { 'youtube.com': 29.5 } }, limit, TODAY)).toBe(false);
     });
 
-    it('finds the limit for a subdomain', () => {
-        expect(findLimit([limit], 'm.youtube.com')).toBe(limit);
-        expect(findLimit([limit], 'vimeo.com')).toBeUndefined();
+    it('finds every limit that covers a subdomain', () => {
+        const music = { id: '2', domain: 'music.youtube.com', minutes: 5 };
+        expect(findLimits([limit, music], 'music.youtube.com')).toEqual([limit, music]);
+        expect(findLimits([limit, music], 'm.youtube.com')).toEqual([limit]);
+        expect(findLimits([limit, music], 'vimeo.com')).toEqual([]);
     });
 });
