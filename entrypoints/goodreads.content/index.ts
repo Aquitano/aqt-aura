@@ -10,13 +10,12 @@ import {
     getCurrentSite,
     getCurrentSiteConfig,
     getEnabledSources,
-    GOODLIB_STORAGE_KEY,
+    goodlibSettingsItem,
     isAnySourceEnabled,
     isLightThemeSite,
     isSupportedBookPage,
     mergeSettings,
     normalizeText,
-    resetSiteCache,
     SOURCE_META,
     type GoodlibSettings,
     type SourceKey,
@@ -32,15 +31,12 @@ export default defineContentScript({
     ],
     runAt: 'document_idle',
 
-    main() {
-        if (!isSupportedBookPage()) return;
-
-        let settings: GoodlibSettings = { ...DEFAULT_GOODLIB_SETTINGS };
-        let lastUrl = window.location.href;
+    async main(ctx) {
+        let settings: GoodlibSettings = DEFAULT_GOODLIB_SETTINGS;
         let pendingUpdate: number | null = null;
-        let observer: MutationObserver | null = null;
         let cachedTitleElement: WeakRef<HTMLElement> | null = null;
         let cachedSearchQuery: string | null = null;
+        let chipsTitle: string | null = null;
 
         function getTitleElement(): HTMLElement | null {
             const cached = cachedTitleElement?.deref();
@@ -148,6 +144,7 @@ export default defineContentScript({
             }
             document.querySelectorAll(`[${CHIP_ATTR}]`).forEach((el) => el.remove());
             cachedSearchQuery = null;
+            chipsTitle = null;
         }
 
         function injectChips(): void {
@@ -193,9 +190,18 @@ export default defineContentScript({
 
             wrapper.replaceChildren(fragment);
             cachedSearchQuery = searchQuery;
+            chipsTitle = bookTitle;
 
             if (!wrapperExists) {
                 titleEl.after(wrapper);
+            }
+        }
+
+        function refresh(): void {
+            if (isSupportedBookPage() && isAnySourceEnabled(settings)) {
+                injectChips();
+            } else {
+                removeAllChips();
             }
         }
 
@@ -204,111 +210,59 @@ export default defineContentScript({
                 cancelIdleCallback(pendingUpdate);
             }
 
+            // Not ctx.requestIdleCallback: it registers a listener per call that lives as long as the page.
             pendingUpdate = requestIdleCallback(
                 () => {
                     pendingUpdate = null;
-                    if (isAnySourceEnabled(settings)) {
-                        injectChips();
-                    }
+                    refresh();
                 },
                 { timeout: 200 },
             );
         }
 
-        function handleUrlChange(): void {
-            if (lastUrl === window.location.href) return;
+        // Sites re-render the title block on their own. Re-inject only when that removed the chips or
+        // changed the title in place, as SPAs do when navigating between books.
+        const observer = new MutationObserver((mutations) => {
+            const titleEl = getTitleElement();
+            const chipsCurrent = titleEl !== null && getCleanBookTitle(titleEl) === chipsTitle;
+            if (chipsCurrent && !mutations.some(removesChips)) return;
 
-            lastUrl = window.location.href;
-            resetSiteCache();
+            scheduleUpdate();
+        });
+
+        settings = mergeSettings(await goodlibSettingsItem.getValue());
+        refresh();
+        observer.observe(document.body, { childList: true, subtree: true });
+
+        const unwatchSettings = goodlibSettingsItem.watch((value) => {
+            settings = mergeSettings(value);
+            refresh();
+        });
+
+        // Hardcover and StoryGraph navigate client-side, which never reloads this script.
+        ctx.addEventListener(window, 'wxt:locationchange', () => {
             cachedTitleElement = null;
-            cachedSearchQuery = null;
             removeAllChips();
+            scheduleUpdate();
+        });
 
-            if (isSupportedBookPage()) {
-                scheduleUpdate();
-            }
-        }
-
-        function setupObserver(): void {
-            if (observer) return;
-
-            let titleFound = false;
-
-            observer = new MutationObserver((mutations) => {
-                if (titleFound && cachedSearchQuery) {
-                    const shouldRecheck = mutations.some((m) => {
-                        for (const node of m.removedNodes) {
-                            if (node instanceof HTMLElement) {
-                                if (node.hasAttribute(CHIPS_WRAP_ATTR) || node.querySelector(`[${CHIPS_WRAP_ATTR}]`)) {
-                                    return true;
-                                }
-                            }
-                        }
-                        return false;
-                    });
-
-                    if (!shouldRecheck) return;
-                }
-
-                titleFound = !!getTitleElement();
-                scheduleUpdate();
-            });
-
-            observer.observe(document.body, {
-                childList: true,
-                subtree: true,
-            });
-        }
-
-        async function loadSettings(): Promise<void> {
-            try {
-                const stored = await browser.storage.local.get(GOODLIB_STORAGE_KEY);
-                settings = mergeSettings(stored[GOODLIB_STORAGE_KEY] as Partial<GoodlibSettings> | undefined);
-            } catch (e) {
-                console.error('[GoodLib] Failed to load settings:', e);
-                settings = { ...DEFAULT_GOODLIB_SETTINGS };
-            }
-
-            if (isAnySourceEnabled(settings)) {
-                injectChips();
-            }
-        }
-
-        function handleStorageChange(
-            changes: Record<string, { newValue?: unknown; oldValue?: unknown }>,
-            areaName: string,
-        ): void {
-            if (areaName !== 'local' || !(GOODLIB_STORAGE_KEY in changes)) return;
-
-            const newSettings = changes[GOODLIB_STORAGE_KEY].newValue as Partial<GoodlibSettings> | undefined;
-            settings = mergeSettings(newSettings);
-
-            if (isAnySourceEnabled(settings)) {
-                injectChips();
-            } else {
-                removeAllChips();
-            }
-        }
-
-        function cleanup(): void {
-            if (observer) {
-                observer.disconnect();
-                observer = null;
-            }
-            if (pendingUpdate !== null) {
-                cancelIdleCallback(pendingUpdate);
-                pendingUpdate = null;
-            }
-            window.removeEventListener('popstate', handleUrlChange);
-            window.removeEventListener('hashchange', handleUrlChange);
-            browser.storage.onChanged.removeListener(handleStorageChange);
-        }
-
-        loadSettings();
-        setupObserver();
-        browser.storage.onChanged.addListener(handleStorageChange);
-        window.addEventListener('popstate', handleUrlChange);
-        window.addEventListener('hashchange', handleUrlChange);
-        window.addEventListener('pagehide', cleanup, { once: true });
+        ctx.onInvalidated(() => {
+            if (pendingUpdate !== null) cancelIdleCallback(pendingUpdate);
+            observer.disconnect();
+            unwatchSettings();
+            removeAllChips();
+        });
     },
 });
+
+function removesChips(mutation: MutationRecord): boolean {
+    for (const node of mutation.removedNodes) {
+        if (
+            node instanceof HTMLElement &&
+            (node.hasAttribute(CHIPS_WRAP_ATTR) || node.querySelector(`[${CHIPS_WRAP_ATTR}]`))
+        ) {
+            return true;
+        }
+    }
+    return false;
+}

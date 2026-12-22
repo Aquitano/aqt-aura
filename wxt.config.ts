@@ -2,19 +2,14 @@ import { defineConfig } from 'wxt';
 
 export default defineConfig({
     modules: ['@wxt-dev/module-react'],
-    manifest: {
-        permissions: ['storage', 'tabs'],
-        host_permissions: [
-            '*://www.youtube.com/*',
-            '*://m.youtube.com/*',
-            '*://*/*',
-            '*://www.goodreads.com/book/*',
-            '*://hardcover.app/*',
-            '*://app.thestorygraph.com/*',
-            '*://www.thestorygraph.com/*',
-        ],
+    manifest: ({ browser }) => ({
+        // Sites are reached only through content script matches; the all-sites overlay enforces time limits.
+        permissions: ['storage', 'unlimitedStorage', 'tabs', 'alarms'],
         name: 'AQT Aura',
         description: 'AQT Aura - Reclaim your digital space.',
-        version: '1.0.0',
-    },
+        // The YouTube hide rules rely on CSS :has(); older browsers would silently ignore them.
+        ...(browser === 'firefox'
+            ? { browser_specific_settings: { gecko: { strict_min_version: '121.0' } } }
+            : { minimum_chrome_version: '105' }),
+    }),
 });

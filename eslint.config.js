@@ -1,8 +1,8 @@
 import css from '@eslint/css';
 import js from '@eslint/js';
 import json from '@eslint/json';
-import reactPlugin from 'eslint-plugin-react';
 import { defineConfig, globalIgnores } from 'eslint/config';
+import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
@@ -15,7 +15,8 @@ export default defineConfig([
         languageOptions: { globals: globals.browser },
     },
     tseslint.configs.recommended,
-    reactPlugin.configs.flat['jsx-runtime'],
+    // Scoped: the plugin assumes a JS AST and crashes on the CSS and JSON languages.
+    { files: ['**/*.{ts,tsx}'], extends: [reactHooks.configs.flat.recommended] },
     { files: ['**/*.json'], plugins: { json }, language: 'json/json', extends: ['json/recommended'] },
     {
         files: ['**/*.css'],

@@ -299,6 +299,48 @@ main::-webkit-scrollbar-thumb {
     line-height: 1.55;
 }
 
+.library-toolbar {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.library-toolbar .goodreads-description {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.library-export-btn {
+    flex-shrink: 0;
+    align-self: center;
+    padding: 7px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background 0.18s ease,
+        border-color 0.18s ease,
+        color 0.18s ease;
+}
+
+.library-export-btn:hover:not(:disabled) {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.library-export-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
 .settings-list,
 .limits-list,
 .time-limit-shell {
@@ -585,6 +627,12 @@ input:checked + .slider::before {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px;
     align-items: stretch;
+}
+
+.form-error {
+    margin: 0;
+    color: var(--danger);
+    font-size: 0.82rem;
 }
 
 .input-field-compact {

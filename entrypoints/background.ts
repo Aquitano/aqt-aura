@@ -1,192 +1,94 @@
+import { migrateLegacyStorage } from '@/utils/legacy-storage';
 import {
-    DAILY_USAGE_KEY,
+    findLimit,
     getDomainFromUrl,
-    getTodayDateString,
-    LAST_RESET_DATE_KEY,
-    matchesDomain,
-    TIME_LIMITS_KEY,
-    type DailyUsage,
-    type TimeLimit,
+    recordUsage,
+    timeLimitsItem,
+    TRACKING_PERIOD_MINUTES,
+    usageItem,
+    type TrackingCursor,
+    type UsageLedger,
 } from '@/utils/time-limits';
-import { getStorageValue, isDailyUsage, isTimeLimitArray } from '@/utils/storage-helpers';
 
-const TRACKING_INTERVAL_MS = 30000;
-const SAVE_INTERVAL_MS = 60000;
-const MS_PER_MINUTE = 60000;
+const TRACKING_ALARM = 'track-usage';
 
-interface TrackingState {
-    timeLimits: TimeLimit[];
-    dailyUsage: DailyUsage;
-    lastResetDate: string;
-    savePending: boolean;
-    lastTrackedAt: number | null;
-    lastTrackedDomain: string | null;
+// Session storage survives service worker restarts but not a browser restart, which is the lifetime we want.
+// Only the background may touch it: content scripts are denied access to the session area.
+const trackingCursorItem = storage.defineItem<TrackingCursor | null>('session:tracking_cursor', { fallback: null });
+
+// Usage is recorded here and enforced by the overlay content script, which watches the same storage items.
+// No tracking state is kept in memory: an MV3 service worker can be stopped between any two events.
+export default defineBackground(() => {
+    let pending: Promise<void> = migrateLegacyStorage().catch((error) => {
+        console.error('[AQT] Storage migration failed:', error);
+    });
+
+    // A tick still waiting in the queue reads the latest state when it runs, so bursts collapse into it.
+    let tickQueued = false;
+    const scheduleTick = () => {
+        if (tickQueued) return;
+        tickQueued = true;
+        pending = pending
+            .then(() => {
+                tickQueued = false;
+                return tick();
+            })
+            .catch((error) => {
+                console.error('[AQT] Time tracking failed:', error);
+            });
+    };
+
+    browser.tabs.onActivated.addListener(scheduleTick);
+    browser.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+        if (tab.active && (changeInfo.url || changeInfo.status === 'complete')) scheduleTick();
+    });
+    browser.windows.onFocusChanged.addListener(scheduleTick);
+    browser.alarms.onAlarm.addListener((alarm) => {
+        if (alarm.name === TRACKING_ALARM) scheduleTick();
+    });
+    timeLimitsItem.watch(scheduleTick);
+
+    void browser.alarms.get(TRACKING_ALARM).then((alarm) => {
+        if (!alarm) browser.alarms.create(TRACKING_ALARM, { periodInMinutes: TRACKING_PERIOD_MINUTES });
+    });
+    scheduleTick();
+});
+
+async function tick(): Promise<void> {
+    const now = Date.now();
+    const [limits, ledger, cursor, url] = await Promise.all([
+        timeLimitsItem.getValue(),
+        usageItem.getValue(),
+        trackingCursorItem.getValue(),
+        getFocusedTabUrl(),
+    ]);
+
+    const updated = recordUsage(ledger, cursor, now);
+    if (!isSameLedger(updated, ledger)) {
+        await usageItem.setValue(updated);
+    }
+
+    const hostname = url ? getDomainFromUrl(url) : null;
+    const limit = hostname ? findLimit(limits, hostname) : undefined;
+    await trackingCursorItem.setValue(limit ? { at: now, domain: limit.domain } : null);
 }
 
-export default defineBackground(() => {
-    const state: TrackingState = {
-        timeLimits: [],
-        dailyUsage: {},
-        lastResetDate: '',
-        savePending: false,
-        lastTrackedAt: null,
-        lastTrackedDomain: null,
-    };
+async function getFocusedTabUrl(): Promise<string | undefined> {
+    try {
+        const focused = await browser.windows.getLastFocused();
+        if (!focused.focused || focused.id === undefined) return undefined;
 
-    const loadState = async (): Promise<void> => {
-        const stored = await browser.storage.local.get([TIME_LIMITS_KEY, DAILY_USAGE_KEY, LAST_RESET_DATE_KEY]);
+        const [tab] = await browser.tabs.query({ active: true, windowId: focused.id });
+        return tab?.url;
+    } catch {
+        // Rejects when no window is open (macOS keeps the browser running); that is "no focused tab",
+        // and the cursor must still be cleared so the gap is not credited to the last site.
+        return undefined;
+    }
+}
 
-        state.timeLimits = getStorageValue(stored, TIME_LIMITS_KEY, [], isTimeLimitArray);
-        state.dailyUsage = getStorageValue(stored, DAILY_USAGE_KEY, {}, isDailyUsage);
-        state.lastResetDate = getStorageValue(stored, LAST_RESET_DATE_KEY, getTodayDateString());
-    };
-
-    const checkDateReset = async (): Promise<void> => {
-        const today = getTodayDateString();
-        if (state.lastResetDate !== today) {
-            state.dailyUsage = {};
-            state.lastResetDate = today;
-            await browser.storage.local.set({
-                [DAILY_USAGE_KEY]: state.dailyUsage,
-                [LAST_RESET_DATE_KEY]: state.lastResetDate,
-            });
-            state.savePending = false;
-        }
-    };
-
-    const getActiveTab = async (): Promise<{ id: number; url: string } | null> => {
-        const focusedWindow = await browser.windows.getLastFocused();
-        if (!focusedWindow.focused || focusedWindow.id === undefined) return null;
-
-        const tabs = await browser.tabs.query({ active: true, windowId: focusedWindow.id });
-        const activeTab = tabs[0];
-
-        if (!activeTab?.id || !activeTab.url) return null;
-
-        return { id: activeTab.id, url: activeTab.url };
-    };
-
-    const sendOverlayMessage = (tabId: number, show: boolean): void => {
-        const messageType = show ? 'SHOW_BLOCK_OVERLAY' : 'HIDE_BLOCK_OVERLAY';
-        browser.tabs.sendMessage(tabId, { type: messageType }).catch(() => {});
-    };
-
-    const getElapsedMinutes = (now: number, lastTrackedAt: number | null): number => {
-        if (lastTrackedAt === null) return 0;
-        return Math.max(0, (now - lastTrackedAt) / MS_PER_MINUTE);
-    };
-
-    const applyElapsedUsage = (domain: string | null, elapsedMinutes: number): void => {
-        if (!domain || elapsedMinutes <= 0) return;
-        state.dailyUsage[domain] = (state.dailyUsage[domain] ?? 0) + elapsedMinutes;
-        state.savePending = true;
-    };
-
-    const findLimitConfig = (domain: string): TimeLimit | null =>
-        state.timeLimits.find((limit) => matchesDomain(domain, limit.domain)) ?? null;
-
-    const ensureUsageKey = (domain: string, usageKey: string): void => {
-        if (usageKey === domain || state.dailyUsage[domain] === undefined) return;
-
-        state.dailyUsage[usageKey] = (state.dailyUsage[usageKey] ?? 0) + state.dailyUsage[domain];
-        delete state.dailyUsage[domain];
-        state.savePending = true;
-    };
-
-    const setTrackingCursor = (now: number, domain: string | null): void => {
-        state.lastTrackedAt = now;
-        state.lastTrackedDomain = domain;
-    };
-
-    const trackActiveTab = async (): Promise<void> => {
-        try {
-            await checkDateReset();
-
-            const now = Date.now();
-            const elapsedMinutes = getElapsedMinutes(now, state.lastTrackedAt);
-            applyElapsedUsage(state.lastTrackedDomain, elapsedMinutes);
-
-            const activeTab = await getActiveTab();
-            if (!activeTab) {
-                setTrackingCursor(now, null);
-                return;
-            }
-
-            const domain = getDomainFromUrl(activeTab.url);
-            if (!domain) {
-                setTrackingCursor(now, null);
-                return;
-            }
-
-            const limitConfig = findLimitConfig(domain);
-            if (!limitConfig) {
-                sendOverlayMessage(activeTab.id, false);
-                setTrackingCursor(now, null);
-                return;
-            }
-
-            ensureUsageKey(domain, limitConfig.domain);
-            const usageKey = limitConfig.domain;
-            const limitExceeded = (state.dailyUsage[usageKey] ?? 0) >= limitConfig.minutes;
-            sendOverlayMessage(activeTab.id, limitExceeded);
-
-            setTrackingCursor(now, usageKey);
-        } catch (error) {
-            console.error('[AQT] Time tracking error:', error);
-        }
-    };
-
-    let trackingInFlight = false;
-    let trackingScheduled: ReturnType<typeof setTimeout> | null = null;
-
-    const runTracking = async (): Promise<void> => {
-        if (trackingInFlight) return;
-        trackingInFlight = true;
-        try {
-            await trackActiveTab();
-        } finally {
-            trackingInFlight = false;
-        }
-    };
-
-    const scheduleTracking = (): void => {
-        if (trackingScheduled) return;
-        trackingScheduled = setTimeout(() => {
-            trackingScheduled = null;
-            void runTracking();
-        }, 250);
-    };
-
-    const savePendingData = async (): Promise<void> => {
-        if (state.savePending) {
-            await browser.storage.local.set({ [DAILY_USAGE_KEY]: state.dailyUsage });
-            state.savePending = false;
-        }
-    };
-
-    browser.storage.local.onChanged.addListener((changes) => {
-        if (changes[TIME_LIMITS_KEY]) {
-            const newValue = changes[TIME_LIMITS_KEY].newValue;
-            state.timeLimits = isTimeLimitArray(newValue) ? newValue : [];
-        }
-        if (changes[DAILY_USAGE_KEY] && !state.savePending) {
-            const newValue = changes[DAILY_USAGE_KEY].newValue;
-            state.dailyUsage = isDailyUsage(newValue) ? newValue : {};
-        }
-    });
-
-    browser.tabs.onActivated.addListener(() => scheduleTracking());
-    browser.tabs.onUpdated.addListener((_tabId, changeInfo) => {
-        if (changeInfo.status === 'complete' || changeInfo.url) {
-            scheduleTracking();
-        }
-    });
-    browser.windows.onFocusChanged.addListener(() => scheduleTracking());
-
-    loadState().then(() => {
-        void runTracking();
-        setInterval(runTracking, TRACKING_INTERVAL_MS);
-
-        setInterval(savePendingData, SAVE_INTERVAL_MS);
-    });
-});
+function isSameLedger(a: UsageLedger, b: UsageLedger): boolean {
+    if (a.date !== b.date) return false;
+    const keys = Object.keys(a.minutes);
+    return keys.length === Object.keys(b.minutes).length && keys.every((key) => a.minutes[key] === b.minutes[key]);
+}

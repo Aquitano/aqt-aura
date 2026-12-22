@@ -2,10 +2,12 @@ import { useEffect, useState, useMemo } from 'react';
 import {
     getBlinkistBooksIndex,
     getBlinkistBookContent,
+    getAllBlinkistBookContents,
     deleteBlinkistBook,
     type BlinkistBookMeta,
     type BlinkistBookContent,
 } from '@/utils/blinkist';
+import { ScreenHeader } from './ScreenHeader';
 
 interface BlinkistScreenProps {
     readonly onBack: () => void;
@@ -18,7 +20,7 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
     const [books, setBooks] = useState<BlinkistBookMeta[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [loading, setLoading] = useState(true);
-    const [selectedBookSlug, setSelectedBookSlug] = useState<string | null>(null);
+    const [exporting, setExporting] = useState(false);
     const [bookContent, setBookContent] = useState<BlinkistBookContent | null>(null);
     const [activeChapterIndex, setActiveChapterIndex] = useState(0);
 
@@ -27,45 +29,56 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
     const [fontTheme, setFontTheme] = useState<FontTheme>('sans');
     const [fontSize, setFontSize] = useState<number>(16);
 
-    const loadBooks = async () => {
-        setLoading(true);
-        const index = await getBlinkistBooksIndex();
-        setBooks(index);
-        setLoading(false);
-    };
-
     useEffect(() => {
-        loadBooks();
+        void getBlinkistBooksIndex().then((index) => {
+            setBooks(index);
+            setLoading(false);
+        });
     }, []);
 
-    // Load full book content when selected
-    useEffect(() => {
-        if (!selectedBookSlug) {
-            setBookContent(null);
-            return;
-        }
-
-        async function loadContent() {
-            const content = await getBlinkistBookContent(selectedBookSlug!);
-            if (content) {
-                // Sort chapters by index to ensure correct ordering
-                content.chapters.sort((a, b) => a.index - b.index);
-                setBookContent(content);
-                setActiveChapterIndex(0);
-            }
-        }
-
-        loadContent();
-    }, [selectedBookSlug]);
+    const openBook = async (slug: string) => {
+        const content = await getBlinkistBookContent(slug);
+        if (!content) return;
+        // Libraries saved by older versions may hold chapters out of order.
+        setBookContent({ ...content, chapters: [...content.chapters].sort((a, b) => a.index - b.index) });
+        setActiveChapterIndex(0);
+    };
 
     const handleDelete = async (slug: string, e: React.MouseEvent) => {
         e.stopPropagation(); // Avoid triggering card click
         if (confirm('Are you sure you want to delete this book summary?')) {
             await deleteBlinkistBook(slug);
-            await loadBooks();
-            if (selectedBookSlug === slug) {
-                setSelectedBookSlug(null);
-            }
+            setBooks(await getBlinkistBooksIndex());
+        }
+    };
+
+    const handleExport = async () => {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const allBooks = await getAllBlinkistBookContents();
+            const payload = {
+                exportedAt: Date.now(),
+                version: 1,
+                bookCount: allBooks.length,
+                books: allBooks,
+            };
+
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const date = new Date().toISOString().slice(0, 10);
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `blinkist-library-${date}.json`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+
+            // Revoke after the click so the browser has time to start the download.
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } finally {
+            setExporting(false);
         }
     };
 
@@ -86,28 +99,20 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
     if (loading) {
         return (
             <div className="screen-content">
-                <div className="sub-header">
-                    <button className="back-btn" onClick={onBack} type="button">
-                        <span aria-hidden="true" className="back-btn-icon">
-                            ←
-                        </span>
-                        <span>Back</span>
-                    </button>
-                    <h2>Blinkist Library</h2>
-                </div>
+                <ScreenHeader title="Blinkist Library" onBack={onBack} />
                 <div className="loading">Loading library...</div>
             </div>
         );
     }
 
     // --- Reader Mode ---
-    if (selectedBookSlug && bookContent) {
+    if (bookContent) {
         const activeChapter = bookContent.chapters[activeChapterIndex];
 
         return (
             <div className="screen-content fade-in blinkist-reader-mode">
                 <div className="sub-header blinkist-reader-header">
-                    <button className="back-btn" onClick={() => setSelectedBookSlug(null)} type="button">
+                    <button className="back-btn" onClick={() => setBookContent(null)} type="button">
                         <span aria-hidden="true" className="back-btn-icon">
                             ←
                         </span>
@@ -258,19 +263,22 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
     // --- Library Dashboard Mode ---
     return (
         <div className="screen-content fade-in">
-            <div className="sub-header">
-                <button className="back-btn" onClick={onBack} type="button">
-                    <span aria-hidden="true" className="back-btn-icon">
-                        ←
-                    </span>
-                    <span>Back</span>
-                </button>
-                <h2>Blinkist Library</h2>
-            </div>
+            <ScreenHeader title="Blinkist Library" onBack={onBack} />
 
-            <p className="goodreads-description">
-                Access your offline library of saved book summaries scraped from Blinkist.
-            </p>
+            <div className="library-toolbar">
+                <p className="goodreads-description">
+                    Access your offline library of saved book summaries scraped from Blinkist.
+                </p>
+                <button
+                    className="library-export-btn"
+                    onClick={handleExport}
+                    disabled={exporting || books.length === 0}
+                    title="Export all summaries to a JSON file"
+                    type="button"
+                >
+                    {exporting ? 'Exporting…' : `Export JSON (${books.length})`}
+                </button>
+            </div>
 
             <div className="search-bar-container">
                 <input
@@ -295,7 +303,7 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
                         <button
                             key={book.slug}
                             className="blinkist-book-card"
-                            onClick={() => setSelectedBookSlug(book.slug)}
+                            onClick={() => void openBook(book.slug)}
                             type="button"
                         >
                             <div className="book-card-cover-container">
@@ -310,8 +318,8 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
                                         }}
                                     />
                                 ) : null}
-                                <div className="book-card-cover-fallback">
-                                    <span>📚</span>
+                                <div className="book-card-cover-fallback" aria-hidden="true">
+                                    <span>{book.title.charAt(0).toUpperCase()}</span>
                                 </div>
                             </div>
                             <div className="book-card-info">

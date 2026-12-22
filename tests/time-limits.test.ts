@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import {
+    findLimit,
+    getDomainFromUrl,
+    isOverLimit,
+    localDateKey,
+    matchesDomain,
+    parseDomainInput,
+    recordUsage,
+    usedMinutes,
+    type UsageLedger,
+} from '@/utils/time-limits';
+
+const NOON = new Date(2026, 8, 28, 12, 0, 0).getTime();
+const TODAY = '2026-09-28';
+
+describe('matchesDomain', () => {
+    it('matches the domain itself and its subdomains', () => {
+        expect(matchesDomain('reddit.com', 'reddit.com')).toBe(true);
+        expect(matchesDomain('old.reddit.com', 'reddit.com')).toBe(true);
+        expect(matchesDomain('www.Reddit.com', 'reddit.com')).toBe(true);
+    });
+
+    it('does not match other domains that share a suffix', () => {
+        expect(matchesDomain('notreddit.com', 'reddit.com')).toBe(false);
+    });
+});
+
+describe('getDomainFromUrl', () => {
+    it('returns the normalized hostname of web URLs', () => {
+        expect(getDomainFromUrl('https://www.youtube.com/watch?v=1')).toBe('youtube.com');
+    });
+
+    it('ignores non-web and invalid URLs', () => {
+        expect(getDomainFromUrl('chrome://extensions')).toBeNull();
+        expect(getDomainFromUrl('not a url')).toBeNull();
+    });
+});
+
+describe('parseDomainInput', () => {
+    it('accepts bare domains and full URLs', () => {
+        expect(parseDomainInput(' reddit.com ')).toBe('reddit.com');
+        expect(parseDomainInput('https://www.Reddit.com/r/programming')).toBe('reddit.com');
+        expect(parseDomainInput('news.ycombinator.com/item?id=1')).toBe('news.ycombinator.com');
+    });
+
+    it('rejects input that is not a domain', () => {
+        expect(parseDomainInput('')).toBeNull();
+        expect(parseDomainInput('localhost')).toBeNull();
+        expect(parseDomainInput('not a domain')).toBeNull();
+    });
+});
+
+describe('localDateKey', () => {
+    it('formats the local calendar day', () => {
+        expect(localDateKey(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+    });
+});
+
+describe('recordUsage', () => {
+    const empty: UsageLedger = { date: TODAY, minutes: {} };
+
+    it('credits the time since the cursor to the cursor domain', () => {
+        const ledger = recordUsage(empty, { at: NOON - 30_000, domain: 'youtube.com' }, NOON);
+        expect(ledger).toEqual({ date: TODAY, minutes: { 'youtube.com': 0.5 } });
+    });
+
+    it('adds to existing usage without mutating the input', () => {
+        const before: UsageLedger = { date: TODAY, minutes: { 'youtube.com': 10 } };
+        const after = recordUsage(before, { at: NOON - 60_000, domain: 'youtube.com' }, NOON);
+        expect(after.minutes['youtube.com']).toBe(11);
+        expect(before.minutes['youtube.com']).toBe(10);
+    });
+
+    it('does not credit gaps that indicate sleep or a closed browser', () => {
+        const ledger = recordUsage(empty, { at: NOON - 8 * 60 * 60_000, domain: 'youtube.com' }, NOON);
+        expect(ledger.minutes).toEqual({});
+    });
+
+    it('starts a fresh ledger on a new day', () => {
+        const yesterday: UsageLedger = { date: '2026-09-27', minutes: { 'youtube.com': 90 } };
+        expect(recordUsage(yesterday, null, NOON)).toEqual({ date: TODAY, minutes: {} });
+    });
+});
+
+describe('usage checks', () => {
+    const limit = { id: '1', domain: 'youtube.com', minutes: 30 };
+
+    it('treats a ledger from another day as unused', () => {
+        const stale: UsageLedger = { date: '2026-09-27', minutes: { 'youtube.com': 90 } };
+        expect(usedMinutes(stale, 'youtube.com', TODAY)).toBe(0);
+        expect(isOverLimit(stale, limit, TODAY)).toBe(false);
+    });
+
+    it('is over the limit once the budget is used up', () => {
+        expect(isOverLimit({ date: TODAY, minutes: { 'youtube.com': 30 } }, limit, TODAY)).toBe(true);
+        expect(isOverLimit({ date: TODAY, minutes: { 'youtube.com': 29.5 } }, limit, TODAY)).toBe(false);
+    });
+
+    it('finds the limit for a subdomain', () => {
+        expect(findLimit([limit], 'm.youtube.com')).toBe(limit);
+        expect(findLimit([limit], 'vimeo.com')).toBeUndefined();
+    });
+});
