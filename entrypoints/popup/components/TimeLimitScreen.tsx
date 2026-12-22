@@ -1,6 +1,7 @@
 import { parseDomainInput, timeLimitsItem, usageItem, usedMinutes } from '@/utils/time-limits';
 import { useState } from 'react';
 import { useStorageItem } from '../hooks/useStorageItem';
+import { Icon } from './Icon';
 import { ScreenHeader } from './ScreenHeader';
 
 interface TimeLimitScreenProps {
@@ -8,7 +9,7 @@ interface TimeLimitScreenProps {
 }
 
 export function TimeLimitScreen({ onBack }: TimeLimitScreenProps) {
-    const [limits, setLimits] = useStorageItem(timeLimitsItem);
+    const [limits, setLimits, limitsLoaded] = useStorageItem(timeLimitsItem);
     const [usage] = useStorageItem(usageItem);
     const [newDomain, setNewDomain] = useState('');
     const [newLimit, setNewLimit] = useState('');
@@ -43,80 +44,77 @@ export function TimeLimitScreen({ onBack }: TimeLimitScreenProps) {
     };
 
     return (
-        <div className="screen-content fade-in">
-            <ScreenHeader title="Time Limits" onBack={onBack} />
+        <main className="screen">
+            <ScreenHeader title="Time limits" onBack={onBack} />
+            <div className="screen-body padded">
+                <p className="description">
+                    Daily limits per site, subdomains included. A site is covered once its minutes are used up.
+                </p>
 
-            <p className="section-description">
-                Set daily caps for distracting sites and track how much of the budget is already gone.
-            </p>
-
-            <div className="time-limit-shell">
-                <form onSubmit={handleAdd} className="add-limit-form" noValidate>
+                <form onSubmit={handleAdd} className="limit-form" noValidate>
                     <input
                         type="text"
-                        placeholder="Domain (e.g. reddit.com)"
+                        className="input"
+                        placeholder="reddit.com"
+                        aria-label="Domain"
                         value={newDomain}
                         onChange={(e) => setNewDomain(e.target.value)}
-                        className="input-field"
+                        autoFocus
                         autoComplete="off"
                         spellCheck={false}
                     />
-                    <div className="limit-form-row">
-                        <input
-                            type="number"
-                            min="1"
-                            placeholder="Limit (mins)"
-                            value={newLimit}
-                            onChange={(e) => setNewLimit(e.target.value)}
-                            className="input-field input-field-compact"
-                        />
-                        <button type="submit" className="action-button primary">
-                            Add Limit
-                        </button>
-                    </div>
-                    {error && (
-                        <p className="form-error" role="alert">
-                            {error}
-                        </p>
-                    )}
+                    <input
+                        type="number"
+                        className="input"
+                        min="1"
+                        placeholder="Minutes"
+                        aria-label="Minutes per day"
+                        value={newLimit}
+                        onChange={(e) => setNewLimit(e.target.value)}
+                    />
+                    <button type="submit" className="button primary">
+                        Add
+                    </button>
                 </form>
+                {error && (
+                    <p className="form-error" role="alert">
+                        {error}
+                    </p>
+                )}
 
-                <div className="limits-list">
-                    {limits.map((limit) => {
-                        const used = usedMinutes(usage, limit.domain);
-                        const pct = Math.min(100, (used / limit.minutes) * 100);
-
-                        return (
-                            <div key={limit.id} className="limit-item">
-                                <div className="limit-info">
-                                    <div className="limit-domain">{limit.domain}</div>
-                                    <div className="limit-progress-bar">
-                                        <div
-                                            className="limit-progress-fill"
-                                            style={{
-                                                width: `${pct}%`,
-                                                backgroundColor: pct >= 100 ? '#ff4444' : '#4CAF50',
-                                            }}
-                                        />
+                {limits.length > 0 ? (
+                    <ul className="plain-list">
+                        {limits.map((limit) => {
+                            const used = usedMinutes(usage, limit.domain);
+                            return (
+                                <li key={limit.id} className="limit">
+                                    <div className="limit-info">
+                                        <div className="limit-text">
+                                            <span className="limit-domain">{limit.domain}</span>
+                                            <span className="row-note">
+                                                {Math.floor(used)} / {limit.minutes} min
+                                            </span>
+                                        </div>
+                                        <div className="progress" data-over={used >= limit.minutes}>
+                                            <div style={{ width: `${Math.min(100, (used / limit.minutes) * 100)}%` }} />
+                                        </div>
                                     </div>
-                                    <div className="limit-stats">
-                                        {Math.floor(used)} / {limit.minutes} mins
-                                    </div>
-                                </div>
-                                <button
-                                    onClick={() => handleDelete(limit.id)}
-                                    className="delete-button"
-                                    type="button"
-                                    aria-label={`Remove limit for ${limit.domain}`}
-                                >
-                                    ×
-                                </button>
-                            </div>
-                        );
-                    })}
-                    {limits.length === 0 && <div className="empty-state">No limits set.</div>}
-                </div>
+                                    <button
+                                        type="button"
+                                        className="icon-button danger"
+                                        onClick={() => handleDelete(limit.id)}
+                                        aria-label={`Remove limit for ${limit.domain}`}
+                                    >
+                                        <Icon name="remove" />
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ) : (
+                    limitsLoaded && <p className="empty">No limits set.</p>
+                )}
             </div>
-        </div>
+        </main>
     );
 }
