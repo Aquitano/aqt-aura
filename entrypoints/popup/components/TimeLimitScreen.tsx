@@ -37,6 +37,7 @@ export function TimeLimitScreen({ onBack }: TimeLimitScreenProps) {
         setNewDomain('');
         setNewLimit('');
         setError('');
+        e.currentTarget.querySelector('input')?.focus();
     };
 
     const handleDelete = (id: string) => {

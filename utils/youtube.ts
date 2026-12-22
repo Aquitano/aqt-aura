@@ -642,14 +642,14 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
     },
     {
         id: 'video-suggested-videos-new-badge',
-        label: "Hide 'New' Badge in Sidebar",
+        label: "Hide 'New' Badge in Related Videos",
         category: 'Video Player',
         pageTypes: [PAGE_TYPES.VIDEO],
         css: '#related yt-thumbnail-overlay-badge-view-model:has(.ytBadgeShapeThumbnailSpecial)',
     },
     {
         id: 'video-suggested-shorts',
-        label: 'Hide Shorts in Sidebar',
+        label: 'Hide Shorts in Related Videos',
         category: 'Video Player',
         pageTypes: [PAGE_TYPES.VIDEO],
         css: '#related :is(ytd-reel-shelf-renderer, grid-shelf-view-model:has(ytm-shorts-lockup-view-model))',

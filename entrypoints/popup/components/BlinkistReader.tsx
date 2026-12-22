@@ -34,7 +34,8 @@ export function BlinkistReader({ book, onBack }: BlinkistReaderProps) {
     const openedChapter = continuous ? undefined : chapters[chapterIndex];
 
     // Lets the arrow keys and Space scroll the text right away.
-    useEffect(() => page.current?.focus(), []);
+    const focusPage = () => page.current?.focus();
+    useEffect(focusPage, []);
 
     const openChapter = (index: number) => {
         setChapterIndex(index);
@@ -70,7 +71,10 @@ export function BlinkistReader({ book, onBack }: BlinkistReaderProps) {
                     className="button"
                     aria-pressed={continuous}
                     title="Show all blinks on one page"
-                    onClick={() => setContinuous(!continuous)}
+                    onClick={() => {
+                        setContinuous(!continuous);
+                        focusPage();
+                    }}
                 >
                     All
                 </button>
@@ -106,7 +110,10 @@ export function BlinkistReader({ book, onBack }: BlinkistReaderProps) {
                         className="icon-button"
                         aria-label="Previous blink"
                         disabled={chapterIndex === 0}
-                        onClick={() => openChapter(chapterIndex - 1)}
+                        onClick={() => {
+                            openChapter(chapterIndex - 1);
+                            focusPage();
+                        }}
                     >
                         <Icon name="back" />
                     </button>
@@ -127,7 +134,10 @@ export function BlinkistReader({ book, onBack }: BlinkistReaderProps) {
                         className="icon-button"
                         aria-label="Next blink"
                         disabled={chapterIndex === chapters.length - 1}
-                        onClick={() => openChapter(chapterIndex + 1)}
+                        onClick={() => {
+                            openChapter(chapterIndex + 1);
+                            focusPage();
+                        }}
                     >
                         <Icon name="open" />
                     </button>
