@@ -3,6 +3,8 @@ import { findLimit, isOverLimit, normalizeDomain, timeLimitsItem, usageItem } fr
 
 export default defineContentScript({
     matches: ['*://*/*'],
+    // Registered by the background for limited sites only; see utils/overlay-registration.ts.
+    registration: 'runtime',
 
     async main(ctx) {
         const hostname = normalizeDomain(location.hostname);

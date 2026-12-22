@@ -9,7 +9,7 @@ Choose what stays visible on YouTube. Hide the sidebar and comments, blur thumbn
 
 ## Features
 
-- **YouTube**: Hide ~90 distracting elements (feed sections, Shorts, sidebar entries, comments, player buttons), blur thumbnails, lowercase titles, redirect Shorts to the normal player, and set a default playback speed with an in-player speed control. Music videos stay at 1x.
+- **YouTube**: Hide more than 80 distracting elements (feed sections, Shorts, sidebar entries, comments, player buttons), blur thumbnails, lowercase titles, redirect Shorts to the normal player, and set a default playback speed with an in-player speed control. Music videos stay at 1x.
 - **Time Limits**: Daily minute budgets per domain (subdomains included). Once a budget is used up, the site is covered and its audio and video are paused until the next day.
 - **Book Search**: Search links for Z-Library, Anna's Archive, and Project Gutenberg on Goodreads, Hardcover, and StoryGraph book pages.
 - **Blinkist Library**: Save summaries from the Blinkist reader, read them offline in the popup, and export the library as JSON.
@@ -18,7 +18,7 @@ Choose what stays visible on YouTube. Hide the sidebar and comments, blur thumbn
 ## How it works
 
 - YouTube tweaks are applied as one generated stylesheet, so hidden elements never flash on screen. The few rules CSS cannot express fall back to XPath.
-- The background service worker records usage on a 30-second alarm and stores everything in extension storage, so nothing is lost when the worker is suspended. A content script on every page reads the same storage and covers the page once its domain is over budget.
+- The background service worker records usage on a 30-second alarm that only runs while the focused tab is on a site with a time limit, so the worker can sleep the rest of the time. Everything is kept in extension storage. The overlay script is registered at runtime for limited sites only; other tabs do not load it.
 - Settings live in typed WXT storage items next to the feature that owns them; `utils/legacy-storage.ts` migrates data from earlier builds.
 
 ## Development

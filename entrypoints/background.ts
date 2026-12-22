@@ -1,4 +1,5 @@
 import { migrateLegacyStorage } from '@/utils/legacy-storage';
+import { syncOverlayRegistration } from '@/utils/overlay-registration';
 import {
     findLimit,
     getDomainFromUrl,
@@ -47,10 +48,9 @@ export default defineBackground(() => {
         if (alarm.name === TRACKING_ALARM) scheduleTick();
     });
     timeLimitsItem.watch(scheduleTick);
+    // Wakes the worker after a browser start, when the focused tab may already be on a limited site.
+    browser.runtime.onStartup.addListener(scheduleTick);
 
-    void browser.alarms.get(TRACKING_ALARM).then((alarm) => {
-        if (!alarm) browser.alarms.create(TRACKING_ALARM, { periodInMinutes: TRACKING_PERIOD_MINUTES });
-    });
     scheduleTick();
 });
 
@@ -71,6 +71,18 @@ async function tick(): Promise<void> {
     const hostname = url ? getDomainFromUrl(url) : null;
     const limit = hostname ? findLimit(limits, hostname) : undefined;
     await trackingCursorItem.setValue(limit ? { at: now, domain: limit.domain } : null);
+    await setTrackingAlarm(limit !== undefined);
+    await syncOverlayRegistration(limits);
+}
+
+// The alarm fires as often as an idle worker is stopped, so a permanent one would keep it running all day.
+async function setTrackingAlarm(enabled: boolean): Promise<void> {
+    const alarm = await browser.alarms.get(TRACKING_ALARM);
+    if (enabled && !alarm) {
+        await browser.alarms.create(TRACKING_ALARM, { periodInMinutes: TRACKING_PERIOD_MINUTES });
+    } else if (!enabled && alarm) {
+        await browser.alarms.clear(TRACKING_ALARM);
+    }
 }
 
 async function getFocusedTabUrl(): Promise<string | undefined> {
