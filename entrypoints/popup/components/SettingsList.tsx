@@ -1,5 +1,5 @@
 import { blinkistAutosaveItem, getBlinkistBooksIndex } from '@/utils/blinkist';
-import { DEFAULT_GOODLIB_SETTINGS, getEnabledSources, goodlibSettingsItem, mergeSettings } from '@/utils/goodreads';
+import { getEnabledSources, goodlibSettingsItem, mergeSettings } from '@/utils/goodreads';
 import { formatPlaybackSpeed, playbackSpeedItem } from '@/utils/playback';
 import { timeLimitsItem } from '@/utils/time-limits';
 import { youtubeTogglesItem } from '@/utils/youtube';
@@ -83,11 +83,11 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
                 );
                 return;
             case 'bookSource':
-                setGoodlib((current) => ({
-                    ...DEFAULT_GOODLIB_SETTINGS,
-                    ...current,
-                    [`${target.source}Enabled`]: !isOn(target),
-                }));
+                setGoodlib((current) => {
+                    const settings = mergeSettings(current);
+                    const key = `${target.source}Enabled` as const;
+                    return { ...settings, [key]: !settings[key] };
+                });
                 return;
             case 'blinkistAutosave':
                 setAutosave((current) => !current);
