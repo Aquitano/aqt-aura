@@ -25,8 +25,8 @@ export interface StyleRule {
 }
 
 /**
- * A user-toggleable tweak. Entries without css, xpath or extraRules are behaviors implemented in the
- * content script (redirect-shorts, pause-channel-trailer).
+ * A user-toggleable tweak. Some also have, or only are, a behavior in utils/youtube-behaviors.ts
+ * (redirect-shorts, pause-channel-trailer, disable-autoplay, and closing panels hidden by their rule).
  */
 export interface YoutubeElement {
     readonly id: string;
@@ -249,14 +249,14 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
         label: 'Subscriptions Button',
         category: 'Sidebar',
         pageTypes: [],
-        css: ':is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):has(> a[href="/feed/subscriptions"])',
+        css: ':is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):has(> a[href="/feed/subscriptions"]), ytd-guide-collapsible-section-entry-renderer:has([id="header-entry"] > a[href="/feed/subscriptions"])',
     },
     {
         id: 'you-btn',
         label: 'You / Library Button',
         category: 'Sidebar',
         pageTypes: [],
-        css: 'div[id="header"] > ytd-guide-entry-renderer:has(> a[href="/feed/you"]), ytd-mini-guide-entry-renderer:has(> a[href="/feed/you"])',
+        css: 'ytd-guide-entry-renderer:not([id="header-entry"]):has(> a[href="/feed/you"]), ytd-mini-guide-entry-renderer:has(> a[href="/feed/you"])',
     },
     {
         id: 'playlists-btn',
@@ -326,7 +326,7 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
         label: 'Subscriptions List Panel',
         category: 'Sidebar',
         pageTypes: [],
-        css: 'ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href="/feed/subscriptions"]) :is(ytd-guide-entry-renderer:not(:has(a[href="/feed/subscriptions"])), ytd-guide-collapsible-entry-renderer)',
+        css: 'ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href="/feed/subscriptions"]) :is(ytd-guide-entry-renderer:not(:has(a[href="/feed/subscriptions"])), ytd-guide-collapsible-entry-renderer), ytd-guide-collapsible-section-entry-renderer:has([id="header-entry"] > a[href="/feed/subscriptions"]) :is([id="section-items-wrapper"], [id="expander-collapser-button"])',
     },
     {
         id: 'subscriptions-panel-new-indicator',
@@ -348,6 +348,13 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
         category: 'Sidebar',
         pageTypes: [],
         css: 'ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href^="/premium"], a[href^="https://music.youtube.com"], a[href^="https://www.youtubekids.com"], a[href^="/labs"]), ytd-guide-collapsible-section-entry-renderer ytd-guide-entry-renderer:has(> a[href^="/premium"], > a[href^="https://music.youtube.com"], > a[href^="https://www.youtubekids.com"], > a[href^="/labs"])',
+    },
+    {
+        id: 'more-menu',
+        label: 'More Menu (Memberships, Music, Gaming, ...)',
+        category: 'Sidebar',
+        pageTypes: [],
+        css: 'ytd-guide-collapsible-section-entry-renderer:has(a[href="/channel_memberships"], a[href="/gaming"], a[href^="https://www.youtubekids.com"])',
     },
     {
         id: 'settings-panel',
@@ -505,6 +512,13 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
         css: 'yt-button-shape:has(button[aria-label="More actions"])',
     },
     {
+        id: 'video-report',
+        label: 'Report (Three Dots Menu)',
+        category: 'Video Player',
+        pageTypes: [PAGE_TYPES.VIDEO],
+        xpath: "/html/body/ytd-app/ytd-popup-container//ytd-menu-service-item-renderer[.//yt-formatted-string[normalize-space(.)='Report']]",
+    },
+    {
         id: 'video-description',
         label: 'Description Box',
         category: 'Video Player',
@@ -629,6 +643,20 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
         category: 'Video Player',
         pageTypes: [PAGE_TYPES.VIDEO],
         css: '#related :is(ytd-reel-shelf-renderer, grid-shelf-view-model:has(ytm-shorts-lockup-view-model))',
+    },
+    {
+        id: 'ambient-glow',
+        label: 'Ambient Glow Around the Player (Saves CPU)',
+        category: 'Video Player',
+        pageTypes: [PAGE_TYPES.VIDEO],
+        css: '[id="cinematics-container"]',
+    },
+    {
+        id: 'disable-autoplay',
+        label: 'Turn Off Autoplay and Up Next',
+        category: 'Video Player',
+        pageTypes: [PAGE_TYPES.VIDEO],
+        css: '.ytp-autonav-toggle',
     },
     {
         id: 'video-end-screen',

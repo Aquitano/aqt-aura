@@ -36,14 +36,28 @@ export function closeHiddenPanels(toggles: YoutubeToggles): void {
     }
 }
 
-/** Pauses the autoplaying trailer on channel pages while `isEnabled` returns true. */
-export function pauseChannelTrailers(ctx: ContentScriptContext, isEnabled: () => boolean): void {
+/** Switches YouTube's autoplay off, which also removes the "Up next" countdown after a video. */
+export function turnOffAutoplay(toggles: YoutubeToggles): void {
+    if (!toggles['disable-autoplay']) return;
+    document.querySelector<HTMLElement>('#movie_player .ytp-autonav-toggle-button[aria-checked="true"]')?.click();
+}
+
+const UNWANTED_PLAYERS = [
+    ['pause-channel-trailer', '#c4-player'],
+    // Hidden previews would otherwise keep downloading and decoding video.
+    ['video-previews', '#video-preview'],
+] as const;
+
+/** Pauses players the user turned off as soon as YouTube starts them. */
+export function pauseUnwantedPlayers(ctx: ContentScriptContext, getToggles: () => YoutubeToggles): void {
     ctx.addEventListener(
         document,
         'play',
         (event) => {
             const target = event.target;
-            if (isEnabled() && target instanceof HTMLMediaElement && target.closest('#c4-player')) {
+            if (!(target instanceof HTMLMediaElement)) return;
+            const toggles = getToggles();
+            if (UNWANTED_PLAYERS.some(([id, selector]) => toggles[id] && target.closest(selector))) {
                 target.pause();
             }
         },

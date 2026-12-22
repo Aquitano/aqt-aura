@@ -116,12 +116,14 @@ export class ElementHider {
     }
 
     private runXpathPass(): void {
-        for (const { xpath } of this.activeXpathRules()) {
-            for (const node of selectByXPath(xpath)) {
-                if (node.hasAttribute(XPATH_HIDDEN_ATTR)) continue;
-                node.setAttribute(XPATH_HIDDEN_ATTR, '');
-                node.style.setProperty('display', 'none', 'important');
-            }
+        const matches = new Set(this.activeXpathRules().flatMap(({ xpath }) => selectByXPath(xpath)));
+
+        // YouTube reuses menu items and feed cards for other content, so a hidden node can stop matching.
+        restoreXpathMatches((node) => !matches.has(node));
+        for (const node of matches) {
+            if (node.hasAttribute(XPATH_HIDDEN_ATTR)) continue;
+            node.setAttribute(XPATH_HIDDEN_ATTR, '');
+            node.style.setProperty('display', 'none', 'important');
         }
     }
 
@@ -137,8 +139,9 @@ export class ElementHider {
 
 // Hidden nodes are marked in the DOM instead of tracked in a collection, so nodes YouTube discards
 // (its lists recycle elements while scrolling) are not kept alive.
-function restoreXpathMatches(): void {
+function restoreXpathMatches(shouldRestore: (node: HTMLElement) => boolean = () => true): void {
     for (const node of document.querySelectorAll<HTMLElement>(`[${XPATH_HIDDEN_ATTR}]`)) {
+        if (!shouldRestore(node)) continue;
         node.removeAttribute(XPATH_HIDDEN_ATTR);
         node.style.removeProperty('display');
     }
