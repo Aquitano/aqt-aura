@@ -84,7 +84,7 @@ export function BlinkistReader({ book, onBack }: BlinkistReaderProps) {
                 className={`screen-body padded reader ${serif ? 'serif' : ''}`}
                 style={{ fontSize }}
             >
-                <p className="reader-author">by {book.author}</p>
+                {book.author && <p className="reader-author">by {book.author}</p>}
                 {chapters.length === 0 && (
                     <p className="empty">
                         No blinks extracted yet. Open the book in the web reader to scrape chapters.

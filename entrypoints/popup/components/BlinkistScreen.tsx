@@ -146,7 +146,7 @@ export function BlinkistScreen({ onBack }: BlinkistScreenProps) {
                                             <span className="book-title" title={book.title}>
                                                 {book.title}
                                             </span>
-                                            <span className="book-note">by {book.author}</span>
+                                            {book.author && <span className="book-note">by {book.author}</span>}
                                             <span className="book-note">
                                                 {book.scrapedChaptersCount}/{book.chaptersCount} blinks,{' '}
                                                 {formatDate(book.scrapedAt)}

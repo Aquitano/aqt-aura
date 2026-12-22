@@ -635,7 +635,7 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
     },
     {
         id: 'video-suggested-videos',
-        label: 'Hide Related Videos (Sidebar)',
+        label: 'Hide Recommendations (Related Videos Sidebar)',
         category: 'Video Player',
         pageTypes: [PAGE_TYPES.VIDEO],
         css: 'ytd-item-section-renderer[class*="watch-next"]:has(> div[id="contents"])',

@@ -10,6 +10,8 @@ describe('searchEntries', () => {
         }
         expect(labels('speed')[0]).toBe('Playback speed');
         expect(labels('ads')[0]).toBe('Hide Ads');
+        expect(labels('goodreads')[0]).toBe('Book search');
+        expect(labels('recommended')[0]).toBe('Hide Recommendations (Related Videos Sidebar)');
     });
 
     it('tolerates typos', () => {

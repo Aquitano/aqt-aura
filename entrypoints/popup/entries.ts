@@ -71,7 +71,7 @@ const BOOK_SOURCES: readonly Entry[] = SOURCE_KEYS.map((source) => ({
     id: `bookSource:${source}`,
     label: SOURCE_LABELS[source],
     group: 'Book search',
-    keywords: 'Goodreads Hardcover StoryGraph source',
+    keywords: '',
     target: { kind: 'bookSource', source },
 }));
 
