@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+    changeLimit,
+    currentLimits,
     findLimit,
     getDomainFromUrl,
     isOverLimit,
@@ -61,25 +63,54 @@ describe('recordUsage', () => {
     const empty: UsageLedger = { date: TODAY, minutes: {} };
 
     it('credits the time since the cursor to the cursor domain', () => {
-        const ledger = recordUsage(empty, { at: NOON - 30_000, domain: 'youtube.com' }, NOON);
+        const ledger = recordUsage(empty, { at: NOON - 30_000, domains: ['youtube.com'] }, NOON);
         expect(ledger).toEqual({ date: TODAY, minutes: { 'youtube.com': 0.5 } });
     });
 
     it('adds to existing usage without mutating the input', () => {
         const before: UsageLedger = { date: TODAY, minutes: { 'youtube.com': 10 } };
-        const after = recordUsage(before, { at: NOON - 60_000, domain: 'youtube.com' }, NOON);
+        const after = recordUsage(before, { at: NOON - 60_000, domains: ['youtube.com'] }, NOON);
         expect(after.minutes['youtube.com']).toBe(11);
         expect(before.minutes['youtube.com']).toBe(10);
     });
 
     it('does not credit gaps that indicate sleep or a closed browser', () => {
-        const ledger = recordUsage(empty, { at: NOON - 8 * 60 * 60_000, domain: 'youtube.com' }, NOON);
+        const ledger = recordUsage(empty, { at: NOON - 8 * 60 * 60_000, domains: ['youtube.com'] }, NOON);
         expect(ledger.minutes).toEqual({});
     });
 
     it('starts a fresh ledger on a new day', () => {
         const yesterday: UsageLedger = { date: '2026-09-27', minutes: { 'youtube.com': 90 } };
         expect(recordUsage(yesterday, null, NOON)).toEqual({ date: TODAY, minutes: {} });
+    });
+});
+
+describe('changeLimit', () => {
+    const HOUR = 60 * 60_000;
+    const limits = changeLimit([], 'reddit.com', 30, NOON);
+
+    it('tightens a limit at once', () => {
+        expect(changeLimit(limits, 'reddit.com', 10, NOON + HOUR)).toMatchObject([{ minutes: 10 }]);
+    });
+
+    it('raises or removes a limit only from the next day', () => {
+        const raised = changeLimit(limits, 'reddit.com', 90, NOON + HOUR);
+        expect(currentLimits(raised, TODAY)).toMatchObject([{ minutes: 30 }]);
+        expect(currentLimits(raised, '2026-09-29')).toMatchObject([{ minutes: 90 }]);
+
+        const removed = changeLimit(limits, 'reddit.com', null, NOON + HOUR);
+        expect(currentLimits(removed, TODAY)).toMatchObject([{ minutes: 30 }]);
+        expect(currentLimits(removed, '2026-09-29')).toEqual([]);
+    });
+
+    it('drops a waiting change when the current value is chosen again', () => {
+        const removed = changeLimit(limits, 'reddit.com', null, NOON + HOUR);
+        const kept = changeLimit(removed, 'reddit.com', 30, NOON + HOUR);
+        expect(currentLimits(kept, '2026-09-29')).toMatchObject([{ minutes: 30 }]);
+    });
+
+    it('allows correcting a limit that was just added', () => {
+        expect(changeLimit(limits, 'reddit.com', null, NOON + 60_000)).toEqual([]);
     });
 });
 

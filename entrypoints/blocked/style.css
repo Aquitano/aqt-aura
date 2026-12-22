@@ -1,0 +1,50 @@
+:root {
+    color-scheme: dark;
+}
+
+body {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    margin: 0;
+    background: #12100f;
+    color: #f5efe9;
+    font:
+        16px/1.5 system-ui,
+        sans-serif;
+}
+
+main {
+    max-width: 420px;
+    padding: 24px;
+}
+
+h1 {
+    margin: 0 0 8px;
+    font-size: 24px;
+    font-weight: 600;
+}
+
+p {
+    margin: 0 0 24px;
+    color: #c4b8ae;
+}
+
+button {
+    padding: 8px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 6px;
+    background: #1d1a18;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #2a2623;
+}
+
+button:focus-visible {
+    outline: 2px solid #ff7d4d;
+    outline-offset: 2px;
+}

@@ -440,6 +440,10 @@ a {
     border-top: 1px solid var(--line);
 }
 
+.plain-list + .description {
+    margin-top: 16px;
+}
+
 .limit-info {
     flex: 1;
     min-width: 0;

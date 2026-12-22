@@ -1,7 +1,7 @@
 import { blinkistAutosaveItem, getBlinkistBooksIndex } from '@/utils/blinkist';
 import { getEnabledSources, goodlibSettingsItem, mergeSettings } from '@/utils/goodreads';
 import { formatPlaybackSpeed, playbackSpeedItem } from '@/utils/playback';
-import { timeLimitsItem } from '@/utils/time-limits';
+import { currentLimits, timeLimitsItem } from '@/utils/time-limits';
 import { youtubeTogglesItem } from '@/utils/youtube';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ENTRIES, searchEntries, type Entry, type EntryTarget, type FeatureScreen } from '../entries';
@@ -101,7 +101,7 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
             case 'speed':
                 return formatPlaybackSpeed(speed);
             case 'timelimits':
-                return limits.length > 0 ? count(limits.length, 'site') : 'None set';
+                return limits.length > 0 ? count(currentLimits(limits).length, 'site') : 'None set';
             case 'goodreads':
                 return count(getEnabledSources(bookSources).length, 'source');
             case 'blinkist':

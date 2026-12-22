@@ -1,5 +1,13 @@
-import { parseDomainInput, timeLimitsItem, usageItem, usedMinutes } from '@/utils/time-limits';
-import { useState } from 'react';
+import {
+    changeLimit,
+    currentLimits,
+    parseDomainInput,
+    timeLimitsItem,
+    usageItem,
+    usedMinutes,
+    type TimeLimit,
+} from '@/utils/time-limits';
+import { useEffect, useState } from 'react';
 import { useStorageItem } from '../hooks/useStorageItem';
 import { Icon } from './Icon';
 import { ScreenHeader } from './ScreenHeader';
@@ -8,12 +16,27 @@ interface TimeLimitScreenProps {
     readonly onBack: () => void;
 }
 
+function pendingChange({ next }: TimeLimit): string | null {
+    if (!next) return null;
+    return next.minutes === null ? 'Removed tomorrow' : `${next.minutes} min from tomorrow`;
+}
+
 export function TimeLimitScreen({ onBack }: TimeLimitScreenProps) {
-    const [limits, setLimits, limitsLoaded] = useStorageItem(timeLimitsItem);
+    const [storedLimits, setLimits, limitsLoaded] = useStorageItem(timeLimitsItem);
     const [usage] = useStorageItem(usageItem);
     const [newDomain, setNewDomain] = useState('');
     const [newLimit, setNewLimit] = useState('');
     const [error, setError] = useState('');
+    const [coversPrivateWindows, setCoversPrivateWindows] = useState(true);
+    const limits = currentLimits(storedLimits);
+
+    useEffect(() => {
+        void browser.extension.isAllowedIncognitoAccess().then(setCoversPrivateWindows);
+    }, []);
+
+    const change = (domain: string, minutes: number | null) => {
+        setLimits((current) => changeLimit(current, domain, minutes));
+    };
 
     const handleAdd = (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -30,18 +53,11 @@ export function TimeLimitScreen({ onBack }: TimeLimitScreenProps) {
             return;
         }
 
-        setLimits((current) => [
-            ...current.filter((limit) => limit.domain !== domain),
-            { id: crypto.randomUUID(), domain, minutes },
-        ]);
+        change(domain, minutes);
         setNewDomain('');
         setNewLimit('');
         setError('');
         e.currentTarget.querySelector('input')?.focus();
-    };
-
-    const handleDelete = (id: string) => {
-        setLimits((current) => current.filter((limit) => limit.id !== id));
     };
 
     return (
@@ -49,7 +65,8 @@ export function TimeLimitScreen({ onBack }: TimeLimitScreenProps) {
             <ScreenHeader title="Time limits" onBack={onBack} />
             <div className="screen-body padded">
                 <p className="description">
-                    Daily limits per site, subdomains included. A site is covered once its minutes are used up.
+                    Daily limits per site, subdomains included. Time counts while a site has the focus or plays sound.
+                    Raising or removing a limit takes effect tomorrow.
                 </p>
 
                 <form onSubmit={handleAdd} className="limit-form" noValidate>
@@ -87,33 +104,51 @@ export function TimeLimitScreen({ onBack }: TimeLimitScreenProps) {
                     <ul className="plain-list">
                         {limits.map((limit) => {
                             const used = usedMinutes(usage, limit.domain);
+                            const pending = pendingChange(limit);
                             return (
                                 <li key={limit.id} className="limit">
                                     <div className="limit-info">
                                         <div className="limit-text">
                                             <span className="limit-domain">{limit.domain}</span>
                                             <span className="row-note">
-                                                {Math.floor(used)} / {limit.minutes} min
+                                                {pending ?? `${Math.floor(used)} / ${limit.minutes} min`}
                                             </span>
                                         </div>
                                         <div className="progress" data-over={used >= limit.minutes}>
                                             <div style={{ width: `${Math.min(100, (used / limit.minutes) * 100)}%` }} />
                                         </div>
                                     </div>
-                                    <button
-                                        type="button"
-                                        className="icon-button danger"
-                                        onClick={() => handleDelete(limit.id)}
-                                        aria-label={`Remove limit for ${limit.domain}`}
-                                    >
-                                        <Icon name="remove" />
-                                    </button>
+                                    {pending ? (
+                                        <button
+                                            type="button"
+                                            className="button"
+                                            onClick={() => change(limit.domain, limit.minutes)}
+                                            aria-label={`Keep ${limit.minutes} minutes for ${limit.domain}`}
+                                        >
+                                            Keep
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            className="icon-button danger"
+                                            onClick={() => change(limit.domain, null)}
+                                            aria-label={`Remove limit for ${limit.domain}`}
+                                        >
+                                            <Icon name="remove" />
+                                        </button>
+                                    )}
                                 </li>
                             );
                         })}
                     </ul>
                 ) : (
                     limitsLoaded && <p className="empty">No limits set.</p>
+                )}
+                {!coversPrivateWindows && limits.length > 0 && (
+                    <p className="description">
+                        Private windows are not covered. Allow AQT Aura in private windows in the browser&apos;s
+                        extension settings to include them.
+                    </p>
                 )}
             </div>
         </main>

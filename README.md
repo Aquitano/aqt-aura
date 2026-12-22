@@ -11,7 +11,7 @@ Choose what stays visible on YouTube. Hide the sidebar and comments, blur thumbn
 
 - **YouTube**: Hide more than 80 distracting elements (feed sections, Shorts, sidebar entries, comments, player buttons), blur thumbnails, lowercase titles, redirect Shorts to the normal player, and set a default playback speed with an in-player speed control. Music videos and livestreams stay at 1x.
 - **Skip segments and dislikes**: Skip sponsors, self-promotion, reminders, intros and outros with data from SponsorBlock, mark them on the timeline, and show estimated dislikes from Return YouTube Dislike. Both are off until you turn them on. SponsorBlock only receives a short hash prefix that many videos share; Return YouTube Dislike receives the video id.
-- **Time Limits**: Daily minute budgets per domain (subdomains included). Once a budget is used up, the site is covered and its audio and video are paused until the next day.
+- **Time Limits**: Daily minute budgets per domain (subdomains included). Time counts while a site has the focus or plays sound. Once a budget is used up, its tabs are replaced by a block page until the next day. Raising or removing a limit takes effect the next day.
 - **Book Search**: Search links for Z-Library, Anna's Archive, and Project Gutenberg on Goodreads, Hardcover, and StoryGraph book pages.
 - **Blinkist Library**: Save summaries from the Blinkist reader, read them offline in the popup, and export the library as JSON.
 - **Prime Video**: Removes the dark backdrop that covers the video while the player controls are visible.
@@ -19,7 +19,7 @@ Choose what stays visible on YouTube. Hide the sidebar and comments, blur thumbn
 ## How it works
 
 - YouTube tweaks are applied as one generated stylesheet, so hidden elements never flash on screen. The few rules CSS cannot express fall back to XPath.
-- The background service worker records usage on a 30-second alarm that only runs while the focused tab is on a site with a time limit, so the worker can sleep the rest of the time. Everything is kept in extension storage. The overlay script is registered at runtime for limited sites only; other tabs do not load it.
+- The background service worker records usage on a 30-second alarm that only runs while a site with a time limit is in use, so the worker can sleep the rest of the time. It also sends tabs of used-up sites to the block page, so limited sites run no extra script. Everything is kept in extension storage.
 - Settings live in typed WXT storage items next to the feature that owns them; `utils/legacy-storage.ts` migrates data from earlier builds.
 
 ## Development
