@@ -35,16 +35,16 @@ export function getMainVideo(): HTMLVideoElement | null {
 }
 
 /**
- * Keeps the main video at the chosen speed. Music videos play at 1x unless the speed was changed
+ * Keeps the main video at the chosen speed. Music and livestreams play at 1x unless the speed was changed
  * while one was open.
  */
 export class PlaybackManager {
     private speed = DEFAULT_PLAYBACK_SPEED;
-    private musicOverride = false;
+    private normalSpeedOverride = false;
     private isPressing = false;
     /** Set by a press on the player: YouTube plays at 2x while the mouse or Space is held. */
     private isHoldSpeed = false;
-    private videoKey = '';
+    private videoId: string | null = null;
     private isMusicCache = false;
 
     constructor(ctx: ContentScriptContext) {
@@ -67,7 +67,7 @@ export class PlaybackManager {
 
     setSpeed(speed: number): void {
         this.speed = normalizePlaybackSpeed(speed);
-        this.musicOverride = this.isMusicVideo();
+        this.normalSpeedOverride = this.needsNormalSpeed();
         this.enforce();
     }
 
@@ -83,7 +83,7 @@ export class PlaybackManager {
     }
 
     private targetSpeed(): number {
-        return this.isMusicVideo() && !this.musicOverride ? DEFAULT_PLAYBACK_SPEED : this.speed;
+        return this.needsNormalSpeed() && !this.normalSpeedOverride ? DEFAULT_PLAYBACK_SPEED : this.speed;
     }
 
     private readonly onPress = (event: PointerEvent | KeyboardEvent): void => {
@@ -114,21 +114,25 @@ export class PlaybackManager {
         }
     };
 
-    // Only a positive result is cached: the channel badge renders after playback has already started.
+    private needsNormalSpeed(): boolean {
+        // Above 1x a livestream catches up with the live edge and then stalls every few seconds.
+        return this.isMusicVideo() || document.querySelector('#movie_player .ytp-time-display.ytp-live') !== null;
+    }
+
     private isMusicVideo(): boolean {
-        const key = getVideoKey();
-        if (key !== this.videoKey) {
-            this.videoKey = key;
+        if (location.pathname.startsWith('/shorts/')) return false;
+
+        // Follows the shown video instead of the URL, which changes too early between two songs and does
+        // not name the video at all in the miniplayer.
+        const videoId = getRenderedVideoId();
+        if (videoId !== this.videoId) {
+            this.videoId = videoId;
             this.isMusicCache = false;
-            this.musicOverride = false;
+            this.normalSpeedOverride = false;
         }
         if (this.isMusicCache) return true;
 
-        // After a navigation the owner block still shows the previous video until the new metadata
-        // arrives; caching a verdict from it would pin the new video to the wrong speed.
-        const renderedVideo = getRenderedVideoId();
-        if (renderedVideo && renderedVideo !== key) return false;
-
+        // Only a positive result is cached: the channel badge renders after playback has already started.
         const channelName = document.querySelector(CHANNEL_NAME_SELECTOR)?.textContent?.trim();
         this.isMusicCache =
             document.querySelector(ARTIST_BADGE_SELECTOR) !== null || !!channelName?.endsWith(' - Topic');
@@ -149,12 +153,4 @@ export function getRenderedVideoId(): string | null {
 
 function isSameSpeed(a: number, b: number): boolean {
     return Math.abs(a - b) <= SPEED_TOLERANCE;
-}
-
-function getVideoKey(): string {
-    const url = new URL(location.href);
-    if (url.pathname.startsWith('/shorts/')) {
-        return url.pathname;
-    }
-    return url.searchParams.get('v') ?? url.href;
 }
