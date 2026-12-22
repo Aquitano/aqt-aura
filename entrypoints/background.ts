@@ -50,9 +50,23 @@ export default defineBackground(() => {
     timeLimitsItem.watch(scheduleTick);
     // Wakes the worker after a browser start, when the focused tab may already be on a limited site.
     browser.runtime.onStartup.addListener(scheduleTick);
+    browser.runtime.onInstalled.addListener(() => void restartYoutubeTabs());
 
     scheduleTick();
 });
+
+// Installing, updating or reloading the extension stops the script in open tabs, and the browser only
+// injects the new one on the next page load. Until then every tweak would be missing.
+async function restartYoutubeTabs(): Promise<void> {
+    const tabs = await browser.tabs.query({ url: ['*://www.youtube.com/*', '*://m.youtube.com/*'], discarded: false });
+    await Promise.allSettled(
+        tabs.map(({ id }) =>
+            id === undefined
+                ? undefined
+                : browser.scripting.executeScript({ target: { tabId: id }, files: ['/content-scripts/youtube.js'] }),
+        ),
+    );
+}
 
 async function tick(): Promise<void> {
     const now = Date.now();
