@@ -2,6 +2,8 @@
  * GoodLib Integration - Book search chip functionality
  */
 
+import { parseDomainInput } from './time-limits';
+
 export type SourceKey = 'zlib' | 'anna' | 'gutenberg';
 
 export interface GoodlibSettings {
@@ -41,8 +43,11 @@ export const DEFAULT_GOODLIB_SETTINGS: Readonly<GoodlibSettings> = Object.freeze
     annaDomain: 'annas-archive.gd',
 });
 
-export const goodlibSettingsItem = storage.defineItem<GoodlibSettings>('local:goodlib_settings', {
-    fallback: DEFAULT_GOODLIB_SETTINGS,
+/** Only what the user changed, so that new defaults reach everyone else. */
+export type StoredGoodlibSettings = Partial<GoodlibSettings>;
+
+export const goodlibSettingsItem = storage.defineItem<StoredGoodlibSettings>('local:goodlib_settings', {
+    fallback: {},
 });
 
 export const SOURCE_META: Readonly<Record<SourceKey, SourceMeta>> = Object.freeze({
@@ -140,30 +145,16 @@ export function findFirstMatchText(selectors: readonly string[]): string {
     return el ? normalizeText(el.textContent ?? '') : '';
 }
 
-export function isAnySourceEnabled(settings: GoodlibSettings): boolean {
-    return settings.zlibEnabled || settings.annaEnabled || settings.gutenbergEnabled;
-}
-
 export function getEnabledSources(settings: GoodlibSettings): SourceKey[] {
-    return SOURCE_KEYS.filter((key) => {
-        switch (key) {
-            case 'zlib':
-                return settings.zlibEnabled;
-            case 'anna':
-                return settings.annaEnabled;
-            case 'gutenberg':
-                return settings.gutenbergEnabled;
-        }
-    });
+    return SOURCE_KEYS.filter((source) => settings[`${source}Enabled`]);
 }
 
-export function mergeSettings(stored: Partial<GoodlibSettings> | undefined): GoodlibSettings {
-    if (!stored) return { ...DEFAULT_GOODLIB_SETTINGS };
+/** Fills in defaults and reduces typed domains ("https://z-library.sk/") to the bare host. */
+export function mergeSettings(stored: StoredGoodlibSettings): GoodlibSettings {
     return {
-        zlibEnabled: stored.zlibEnabled ?? DEFAULT_GOODLIB_SETTINGS.zlibEnabled,
-        annaEnabled: stored.annaEnabled ?? DEFAULT_GOODLIB_SETTINGS.annaEnabled,
-        gutenbergEnabled: stored.gutenbergEnabled ?? DEFAULT_GOODLIB_SETTINGS.gutenbergEnabled,
-        zlibDomain: stored.zlibDomain || DEFAULT_GOODLIB_SETTINGS.zlibDomain,
-        annaDomain: stored.annaDomain || DEFAULT_GOODLIB_SETTINGS.annaDomain,
+        ...DEFAULT_GOODLIB_SETTINGS,
+        ...stored,
+        zlibDomain: parseDomainInput(stored.zlibDomain ?? '') ?? DEFAULT_GOODLIB_SETTINGS.zlibDomain,
+        annaDomain: parseDomainInput(stored.annaDomain ?? '') ?? DEFAULT_GOODLIB_SETTINGS.annaDomain,
     };
 }

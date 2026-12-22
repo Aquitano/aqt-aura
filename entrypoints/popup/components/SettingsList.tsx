@@ -84,9 +84,8 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
                 return;
             case 'bookSource':
                 setGoodlib((current) => {
-                    const settings = mergeSettings(current);
                     const key = `${target.source}Enabled` as const;
-                    return { ...settings, [key]: !settings[key] };
+                    return { ...current, [key]: !mergeSettings(current)[key] };
                 });
                 return;
             case 'blinkistAutosave':

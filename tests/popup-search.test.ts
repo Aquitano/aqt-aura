@@ -4,10 +4,12 @@ import { ENTRIES, searchEntries } from '@/entrypoints/popup/entries';
 const labels = (query: string) => searchEntries(query).map((entry) => entry.label);
 
 describe('searchEntries', () => {
-    it('finds every entry by its own label', () => {
+    it('ranks every entry first for its own label, because Enter acts on the first row', () => {
         for (const entry of ENTRIES) {
-            expect(searchEntries(entry.label), entry.id).toContain(entry);
+            expect(searchEntries(entry.label)[0]?.id).toBe(entry.id);
         }
+        expect(labels('speed')[0]).toBe('Playback speed');
+        expect(labels('ads')[0]).toBe('Hide Ads');
     });
 
     it('tolerates typos', () => {

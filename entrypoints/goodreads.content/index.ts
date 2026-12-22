@@ -11,7 +11,6 @@ import {
     getCurrentSiteConfig,
     getEnabledSources,
     goodlibSettingsItem,
-    isAnySourceEnabled,
     isLightThemeSite,
     isSupportedBookPage,
     mergeSettings,
@@ -35,7 +34,6 @@ export default defineContentScript({
         let settings: GoodlibSettings = DEFAULT_GOODLIB_SETTINGS;
         let pendingUpdate: number | null = null;
         let cachedTitleElement: WeakRef<HTMLElement> | null = null;
-        let cachedSearchQuery: string | null = null;
         let chipsTitle: string | null = null;
 
         function getTitleElement(): HTMLElement | null {
@@ -97,17 +95,17 @@ export default defineContentScript({
             return findFirstMatchText(config.authorSelectors);
         }
 
-        function createChip(source: SourceKey, searchQuery: string): HTMLSpanElement {
+        function createChip(source: SourceKey, url: string): HTMLAnchorElement {
             const meta = SOURCE_META[source];
-            const isWideGlyph = meta.glyph.length > 1;
-            const isLight = isLightThemeSite();
 
-            const chip = document.createElement('span');
+            const chip = document.createElement('a');
             chip.setAttribute(CHIP_ATTR, source);
             chip.className = `${CHIP_CLASS} ${CHIP_CLASS}--${source}`;
-            chip.dataset.searchQuery = searchQuery;
+            chip.href = url;
+            chip.target = '_blank';
+            chip.rel = 'noopener noreferrer';
 
-            if (isLight) {
+            if (isLightThemeSite()) {
                 chip.dataset.site = 'light';
             }
 
@@ -115,7 +113,8 @@ export default defineContentScript({
             icon.className = 'goodlib-chip-icon';
 
             const glyph = document.createElement('span');
-            glyph.className = isWideGlyph ? 'goodlib-chip-glyph goodlib-chip-glyph--wide' : 'goodlib-chip-glyph';
+            glyph.className =
+                meta.glyph.length > 1 ? 'goodlib-chip-glyph goodlib-chip-glyph--wide' : 'goodlib-chip-glyph';
             glyph.textContent = meta.glyph;
 
             const label = document.createElement('span');
@@ -124,16 +123,6 @@ export default defineContentScript({
 
             icon.appendChild(glyph);
             chip.append(icon, label);
-
-            chip.addEventListener(
-                'click',
-                () => {
-                    const query = chip.dataset.searchQuery ?? searchQuery;
-                    window.open(buildSourceUrl(source, query, settings), '_blank', 'noopener,noreferrer');
-                },
-                { passive: true },
-            );
-
             return chip;
         }
 
@@ -143,54 +132,37 @@ export default defineContentScript({
                 wrapper.remove();
             }
             document.querySelectorAll(`[${CHIP_ATTR}]`).forEach((el) => el.remove());
-            cachedSearchQuery = null;
             chipsTitle = null;
         }
 
         function injectChips(): void {
-            const titleEl = getTitleElement();
-            if (!titleEl) return;
-
             const enabledSources = getEnabledSources(settings);
             if (enabledSources.length === 0) {
                 removeAllChips();
                 return;
             }
 
-            const bookTitle = getCleanBookTitle(titleEl);
+            const titleEl = getTitleElement();
+            const bookTitle = titleEl && getCleanBookTitle(titleEl);
             if (!bookTitle) return;
 
-            const author = getPrimaryAuthor();
-            const searchQuery = buildSearchQuery(bookTitle, author);
+            const searchQuery = buildSearchQuery(bookTitle, getPrimaryAuthor());
+            const chips = enabledSources.map((source) =>
+                createChip(source, buildSourceUrl(source, searchQuery, settings)),
+            );
+            chipsTitle = bookTitle;
 
             let wrapper = document.querySelector(`[${CHIPS_WRAP_ATTR}]`);
             const wrapperExists = !!wrapper;
-
             if (!wrapper) {
                 wrapper = document.createElement('div');
                 wrapper.setAttribute(CHIPS_WRAP_ATTR, 'true');
                 wrapper.className = 'goodlib-chip-wrap';
             }
 
-            const existingChips = wrapper.querySelectorAll(`[${CHIP_ATTR}]`);
-            const existingSources = Array.from(existingChips).map((el) => el.getAttribute(CHIP_ATTR));
-            const needsUpdate =
-                cachedSearchQuery !== searchQuery ||
-                existingSources.length !== enabledSources.length ||
-                !enabledSources.every((s, i) => existingSources[i] === s);
-
-            if (!needsUpdate && wrapperExists) {
-                return;
-            }
-
-            const fragment = document.createDocumentFragment();
-            for (const source of enabledSources) {
-                fragment.appendChild(createChip(source, searchQuery));
-            }
-
-            wrapper.replaceChildren(fragment);
-            cachedSearchQuery = searchQuery;
-            chipsTitle = bookTitle;
+            const current = [...wrapper.querySelectorAll<HTMLAnchorElement>(`[${CHIP_ATTR}]`)].map((chip) => chip.href);
+            if (current.length === chips.length && chips.every((chip, i) => chip.href === current[i])) return;
+            wrapper.replaceChildren(...chips);
 
             if (!wrapperExists) {
                 titleEl.after(wrapper);
@@ -198,7 +170,7 @@ export default defineContentScript({
         }
 
         function refresh(): void {
-            if (isSupportedBookPage() && isAnySourceEnabled(settings)) {
+            if (isSupportedBookPage()) {
                 injectChips();
             } else {
                 removeAllChips();

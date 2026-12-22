@@ -181,14 +181,14 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
     },
     {
         id: 'viewed-videos',
-        label: 'Hide Fully Viewed Videos',
+        label: 'Hide Watched Videos',
         category: 'Home',
         pageTypes: [PAGE_TYPES.HOME],
         css: 'ytd-rich-item-renderer:has(:is([class*="WatchedProgressBarSegment"], #progress):is([style*="width: 100%"], [style*="width:100%"]))',
     },
     {
         id: 'partially-viewed-videos',
-        label: 'Hide Partially Viewed Videos',
+        label: 'Hide Started and Watched Videos',
         category: 'Home',
         pageTypes: [PAGE_TYPES.HOME],
         css: 'ytd-rich-item-renderer:has([class*="WatchedProgressBarSegment"], ytd-thumbnail:not([is-live-video]) #progress)',
@@ -384,7 +384,7 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
     // General
     {
         id: 'ads',
-        label: 'Hide Ad Slots',
+        label: 'Hide Ads',
         category: 'General',
         pageTypes: [],
         css: 'ytd-rich-item-renderer:has(ytd-ad-slot-renderer), ytd-ad-slot-renderer, ytd-search-pyv-renderer, ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"], [id="player-ads"], div[id="masthead-ad"]',
@@ -762,14 +762,14 @@ export const YOUTUBE_ELEMENTS: readonly YoutubeElement[] = [
     {
         id: 'subscriptions-shorts',
         label: 'Hide Shorts in Subscriptions',
-        category: 'Other',
+        category: 'Shorts',
         pageTypes: [PAGE_TYPES.SUBSCRIPTIONS],
         css: 'ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts], ytm-shorts-lockup-view-model), ytd-rich-shelf-renderer[is-shorts]',
     },
     {
         id: 'search-shorts',
         label: 'Hide Shorts in Search',
-        category: 'Other',
+        category: 'Shorts',
         pageTypes: [PAGE_TYPES.SEARCH],
         css: 'ytd-reel-shelf-renderer, grid-shelf-view-model:has(ytm-shorts-lockup-view-model), ytd-video-renderer:has(a[href^="/shorts/"])',
     },

@@ -3,7 +3,7 @@ import {
     goodlibSettingsItem,
     mergeSettings,
     SOURCE_KEYS,
-    type GoodlibSettings,
+    type StoredGoodlibSettings,
 } from '@/utils/goodreads';
 import { SOURCE_LABELS } from '../entries';
 import { useStorageItem } from '../hooks/useStorageItem';
@@ -18,20 +18,12 @@ const DOMAIN_FIELDS = [
     { key: 'annaDomain', label: `${SOURCE_LABELS.anna} domain` },
 ] as const;
 
-function sanitizeDomain(value: string): string {
-    return value
-        .trim()
-        .toLowerCase()
-        .replace(/^https?:\/\//, '')
-        .replace(/\/+$/, '');
-}
-
 export function GoodreadsScreen({ onBack }: GoodreadsScreenProps) {
     const [stored, setStored, loaded] = useStorageItem(goodlibSettingsItem);
     const settings = mergeSettings(stored);
 
-    const update = (patch: Partial<GoodlibSettings>) => {
-        setStored((current) => ({ ...DEFAULT_GOODLIB_SETTINGS, ...current, ...patch }));
+    const update = (patch: StoredGoodlibSettings) => {
+        setStored((current) => ({ ...current, ...patch }));
     };
 
     return (
@@ -66,7 +58,7 @@ export function GoodreadsScreen({ onBack }: GoodreadsScreenProps) {
                                 type="text"
                                 className="input"
                                 value={stored[key] ?? ''}
-                                onChange={(e) => update({ [key]: sanitizeDomain(e.target.value) })}
+                                onChange={(e) => update({ [key]: e.target.value })}
                                 placeholder={DEFAULT_GOODLIB_SETTINGS[key]}
                                 autoComplete="off"
                                 spellCheck={false}

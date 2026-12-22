@@ -87,13 +87,13 @@ export const ENTRIES: readonly Entry[] = [...FEATURES, ...YOUTUBE, ...BOOK_SOURC
 
 const fuse = new Fuse(ENTRIES, {
     keys: [
-        { name: 'label', weight: 3 },
+        { name: 'label', weight: 10 },
         { name: 'group', weight: 1 },
         { name: 'keywords', weight: 1 },
     ],
     useTokenSearch: true,
     tokenMatch: 'all',
-    threshold: 0.35,
+    threshold: 0.3,
     ignoreLocation: true,
 });
 
