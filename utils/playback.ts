@@ -29,10 +29,9 @@ export function formatPlaybackSpeed(value: number): string {
 
 /** The player's video, ignoring hover previews and channel trailers elsewhere on the page. */
 export function getMainVideo(): HTMLVideoElement | null {
-    return (
-        document.querySelector<HTMLVideoElement>('#movie_player video') ??
-        document.querySelector<HTMLVideoElement>('video.html5-main-video')
-    );
+    // Shorts pages also contain the watch page's player, without a video in it.
+    const player = location.pathname.startsWith('/shorts/') ? '#shorts-player' : '#movie_player';
+    return document.querySelector<HTMLVideoElement>(`${player} video`);
 }
 
 /**
@@ -43,7 +42,7 @@ export class PlaybackManager {
     private speed = DEFAULT_PLAYBACK_SPEED;
     private musicOverride = false;
     private isPressing = false;
-    /** YouTube plays at 2x while the mouse or Space is held on the player. */
+    /** Set by a press on the player: YouTube plays at 2x while the mouse or Space is held. */
     private isHoldSpeed = false;
     private videoKey = '';
     private isMusicCache = false;
@@ -92,7 +91,8 @@ export class PlaybackManager {
         const isStart = event.type === 'pointerdown' || event.type === 'keydown';
         const target = event.target instanceof Element ? event.target : null;
         // Dragging the slider in the speed menu is a press too, but one that picks a speed to keep.
-        this.isPressing = isStart && !target?.closest('.ytp-settings-menu, .ytp-chrome-bottom');
+        if (isStart) this.isHoldSpeed = !target?.closest('.ytp-settings-menu, .ytp-chrome-bottom, ytd-popup-container');
+        this.isPressing = isStart && this.isHoldSpeed;
     };
 
     private readonly onMediaEvent = (event: Event): void => {
@@ -106,9 +106,7 @@ export class PlaybackManager {
             video.readyState > HTMLMediaElement.HAVE_NOTHING &&
             !video.closest('.ad-showing') &&
             !isSameSpeed(video.playbackRate, this.targetSpeed());
-        if (isUserChange && this.isPressing) {
-            this.isHoldSpeed = true;
-        } else if (isUserChange && !this.isHoldSpeed) {
+        if (isUserChange && !this.isHoldSpeed) {
             this.setSpeed(video.playbackRate);
         } else {
             // Includes the release: YouTube then returns to its own idea of the speed, not to ours.
