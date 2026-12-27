@@ -1,7 +1,7 @@
 {
     "name": "aqt-aura",
     "private": true,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "type": "module",
     "engines": {
         "node": ">=22"
@@ -11,6 +11,7 @@
         "dev:firefox": "wxt -b firefox",
         "build": "wxt build",
         "build:firefox": "wxt build -b firefox",
+        "release": "bun scripts/release.ts",
         "zip": "wxt zip",
         "zip:firefox": "wxt zip -b firefox",
         "compile": "tsc --noEmit",

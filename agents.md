@@ -22,6 +22,7 @@ Code used by one entrypoint lives in that entrypoint's folder. `utils/` holds wh
 ## Common Commands
 
 - `bun run dev`: Start development mode.
-- `bun run build`: Create a production build.
+- `bun run build`: Create a production build in `.output`. Use this to test.
+- `bun run release`: Run all checks, raise the version and replace the extension Thomas uses in Brave (`~/Apps/aqt-aura`). Only run it when he asks for a release.
 - `bun run lint`: Run ESLint.
 - `bun run format`: Run Prettier.
