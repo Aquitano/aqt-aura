@@ -90,7 +90,7 @@ export function TimeLimitScreen({ onBack }: TimeLimitScreenProps) {
                         value={newLimit}
                         onChange={(e) => setNewLimit(e.target.value)}
                     />
-                    <button type="submit" className="button primary">
+                    <button type="submit" className="button primary" disabled={!limitsLoaded}>
                         Add
                     </button>
                 </form>

@@ -8,18 +8,20 @@ import {
     timeLimitsItem,
     TRACKING_PERIOD_MINUTES,
     usageItem,
+    usedMinutes,
     type TimeLimit,
     type TrackingCursor,
     type UsageLedger,
 } from '@/utils/time-limits';
 
 const TRACKING_ALARM = 'track-usage';
+const DEADLINE_ALARM = 'limit-reached';
 
 // Session storage survives service worker restarts but not a browser restart, which is the lifetime we want.
 // Only the background may touch it: content scripts are denied access to the session area.
 const trackingCursorItem = storage.defineItem<TrackingCursor | null>('session:tracking_cursor', { fallback: null });
 
-// No tracking state is kept in memory: an MV3 service worker can be stopped between any two events.
+// Storage and alarms survive MV3 worker restarts. The short timer only improves precision.
 export default defineBackground(() => {
     let pending: Promise<void> = migrateLegacyStorage().catch((error) => {
         console.error('[AQT] Storage migration failed:', error);
@@ -27,26 +29,33 @@ export default defineBackground(() => {
 
     // A tick still waiting in the queue reads the latest state when it runs, so bursts collapse into it.
     let tickQueued = false;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     const scheduleTick = () => {
         if (tickQueued) return;
         tickQueued = true;
         pending = pending
-            .then(() => {
+            .then(async () => {
                 tickQueued = false;
-                return tick();
+                const deadline = await tick();
+                clearTimeout(deadlineTimer);
+                if (deadline !== undefined) deadlineTimer = setTimeout(scheduleTick, deadline - Date.now());
             })
-            .catch((error) => {
+            .catch((error: unknown) => {
+                // Closing the last window also removes tabs after Chrome stops accepting API calls.
+                if (error instanceof Error && error.message === 'The browser is shutting down.') return;
                 console.error('[AQT] Time tracking failed:', error);
             });
     };
 
     browser.tabs.onActivated.addListener(scheduleTick);
+    // Closing a background tab that was playing sound does not activate another tab.
+    browser.tabs.onRemoved.addListener(scheduleTick);
     browser.tabs.onUpdated.addListener((_tabId, { url, status, audible }) => {
         if (url || status || audible !== undefined) scheduleTick();
     });
     browser.windows.onFocusChanged.addListener(scheduleTick);
     browser.alarms.onAlarm.addListener((alarm) => {
-        if (alarm.name === TRACKING_ALARM) scheduleTick();
+        if (alarm.name === TRACKING_ALARM || alarm.name === DEADLINE_ALARM) scheduleTick();
     });
     timeLimitsItem.watch(scheduleTick);
     // Wakes the worker after a browser start, when the focused tab may already be on a limited site.
@@ -73,7 +82,7 @@ async function restartYoutubeTabs(): Promise<void> {
     );
 }
 
-async function tick(): Promise<void> {
+async function tick(): Promise<number | undefined> {
     const now = Date.now();
     const [storedLimits, ledger, cursor] = await Promise.all([
         timeLimitsItem.getValue(),
@@ -87,17 +96,25 @@ async function tick(): Promise<void> {
         await usageItem.setValue(updated);
     }
 
-    const domains = limits.length > 0 ? await getDomainsInUse(limits) : [];
+    const active = limits.length > 0 ? await getLimitsInUse(limits) : [];
+    const domains = [...new Set(active.map(({ domain }) => domain))];
+    const remaining = Math.min(
+        ...active.map(({ domain, minutes }) => minutes - usedMinutes(updated, domain)).filter((left) => left > 0),
+    );
+    const deadline = Number.isFinite(remaining) ? now + Math.round(remaining * 60_000) : undefined;
     await trackingCursorItem.setValue(domains.length > 0 ? { at: now, domains } : null);
-    await setTrackingAlarm(domains.length > 0);
+    await setTrackingAlarms(domains.length > 0, deadline);
     await blockTabs(limits, updated);
+
+    // Packaged Chrome extensions can have short alarms delayed to 30 seconds.
+    if (remaining <= TRACKING_PERIOD_MINUTES) return deadline;
 }
 
 /** A site is in use while its tab has the focus or plays sound, in any window. */
-async function getDomainsInUse(limits: readonly TimeLimit[]): Promise<string[]> {
+async function getLimitsInUse(limits: readonly TimeLimit[]): Promise<TimeLimit[]> {
     const [focusedTab, audibleTabs] = await Promise.all([getFocusedTab(), browser.tabs.query({ audible: true })]);
     const tabs = focusedTab ? [focusedTab, ...audibleTabs] : audibleTabs;
-    return [...new Set(tabs.flatMap((tab) => findTabLimits(limits, tab).map(({ domain }) => domain)))];
+    return tabs.flatMap((tab) => findTabLimits(limits, tab));
 }
 
 // Replacing the page, unlike covering it, leaves nothing on the site that could be removed again.
@@ -124,12 +141,21 @@ function findTabLimits(limits: readonly TimeLimit[], tab: Browser.tabs.Tab): Tim
 }
 
 // The alarm fires as often as an idle worker is stopped, so a permanent one would keep it running all day.
-async function setTrackingAlarm(enabled: boolean): Promise<void> {
-    const alarm = await browser.alarms.get(TRACKING_ALARM);
+async function setTrackingAlarms(enabled: boolean, deadline: number | undefined): Promise<void> {
+    const alarms = await browser.alarms.getAll();
+    const alarm = alarms.find(({ name }) => name === TRACKING_ALARM);
     if (enabled && !alarm) {
         await browser.alarms.create(TRACKING_ALARM, { periodInMinutes: TRACKING_PERIOD_MINUTES });
     } else if (!enabled && alarm) {
         await browser.alarms.clear(TRACKING_ALARM);
+    }
+
+    // Set the absolute deadline early so it can wake a stopped worker between periodic checks.
+    const expiry = alarms.find(({ name }) => name === DEADLINE_ALARM);
+    if (deadline === undefined) {
+        if (expiry) await browser.alarms.clear(DEADLINE_ALARM);
+    } else if (expiry?.scheduledTime !== deadline) {
+        await browser.alarms.create(DEADLINE_ALARM, { when: deadline });
     }
 }
 

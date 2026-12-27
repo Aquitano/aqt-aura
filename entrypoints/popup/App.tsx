@@ -8,6 +8,7 @@ export default function App() {
     // Kept here so that going back returns to the same results and row.
     const [query, setQuery] = useState('');
     const [activeId, setActiveId] = useState<string | null>(null);
+    const [onlyOn, setOnlyOn] = useState<ReadonlySet<string> | null>(null);
 
     if (opened) return <opened.Screen onBack={() => setOpened(null)} />;
 
@@ -17,6 +18,8 @@ export default function App() {
             onQueryChange={setQuery}
             activeId={activeId}
             onActiveChange={setActiveId}
+            onlyOn={onlyOn}
+            onFilterChange={setOnlyOn}
             onOpen={setOpened}
         />
     );

@@ -26,6 +26,12 @@ describe('matchesDomain', () => {
     it('does not match other domains that share a suffix', () => {
         expect(matchesDomain('notreddit.com', 'reddit.com')).toBe(false);
     });
+
+    it('recognizes saved site paths from older builds and fully qualified hostnames', () => {
+        expect(matchesDomain('www.instagram.com', 'instagram.com/')).toBe(true);
+        expect(matchesDomain('instagram.com.', 'instagram.com')).toBe(true);
+        expect(matchesDomain('instagram.com.evil.example', 'instagram.com/')).toBe(false);
+    });
 });
 
 describe('getDomainFromUrl', () => {
@@ -83,6 +89,12 @@ describe('recordUsage', () => {
         const yesterday: UsageLedger = { date: '2026-09-27', minutes: { 'youtube.com': 90 } };
         expect(recordUsage(yesterday, null, NOON)).toEqual({ date: TODAY, minutes: {} });
     });
+
+    it('only credits the seconds since local midnight when a visit spans two days', () => {
+        const now = new Date(2026, 8, 28, 0, 0, 6).getTime();
+        const ledger = recordUsage(empty, { at: now - 30_000, domains: ['instagram.com'] }, now);
+        expect(ledger.minutes['instagram.com']).toBe(0.1);
+    });
 });
 
 describe('changeLimit', () => {
@@ -91,6 +103,11 @@ describe('changeLimit', () => {
 
     it('tightens a limit at once', () => {
         expect(changeLimit(limits, 'reddit.com', 10, NOON + HOUR)).toMatchObject([{ minutes: 10 }]);
+    });
+
+    it('edits an older limit under its original usage key instead of adding a duplicate', () => {
+        const saved = [{ id: 'ig', domain: 'instagram.com/', minutes: 30 }];
+        expect(changeLimit(saved, 'instagram.com', 10, NOON)).toEqual([{ ...saved[0], minutes: 10 }]);
     });
 
     it('raises or removes a limit only from the next day', () => {

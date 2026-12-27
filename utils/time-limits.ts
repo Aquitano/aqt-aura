@@ -38,13 +38,19 @@ export function normalizeDomain(domain: string): string {
     return domain
         .trim()
         .toLowerCase()
-        .replace(/^www\./, '');
+        .replace(/^www\./, '')
+        .replace(/\.$/, '');
+}
+
+// Older builds saved inputs like "instagram.com/" verbatim. Keep that key for today's usage.
+function limitHost(domain: string): string {
+    return /[/:?#]/.test(domain) ? (parseDomainInput(domain) ?? domain) : normalizeDomain(domain);
 }
 
 /** True if `hostname` is `limitDomain` or one of its subdomains. */
 export function matchesDomain(hostname: string, limitDomain: string): boolean {
     const visited = normalizeDomain(hostname);
-    const limit = normalizeDomain(limitDomain);
+    const limit = limitHost(limitDomain);
     return visited === limit || visited.endsWith(`.${limit}`);
 }
 
@@ -93,7 +99,9 @@ export function changeLimit(
     now: number = Date.now(),
 ): TimeLimit[] {
     const limits = currentLimits(stored, localDateKey(new Date(now)));
-    const existing = limits.find((limit) => limit.domain === domain);
+    const host = limitHost(domain);
+    const existing =
+        limits.find((limit) => limit.domain === domain) ?? limits.find((limit) => limitHost(limit.domain) === host);
     if (!existing) {
         return minutes === null ? limits : [...limits, { id: crypto.randomUUID(), domain, minutes, createdAt: now }];
     }
@@ -129,14 +137,16 @@ export function isOverLimit(ledger: UsageLedger, limit: TimeLimit, today: string
 
 /** Credits the time since `cursor` to each of its domains, starting a fresh ledger on a new day. */
 export function recordUsage(ledger: UsageLedger, cursor: TrackingCursor | null, now: number): UsageLedger {
-    const today = localDateKey(new Date(now));
+    const date = new Date(now);
+    const today = localDateKey(date);
     const minutes = ledger.date === today ? { ...ledger.minutes } : {};
 
     if (cursor) {
         const elapsed = now - cursor.at;
         if (elapsed > 0 && elapsed <= MAX_CREDITED_GAP_MS) {
+            const elapsedToday = Math.min(elapsed, now - date.setHours(0, 0, 0, 0));
             for (const domain of cursor.domains) {
-                minutes[domain] = (minutes[domain] ?? 0) + elapsed / 60_000;
+                minutes[domain] = (minutes[domain] ?? 0) + elapsedToday / 60_000;
             }
         }
     }

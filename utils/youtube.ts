@@ -67,6 +67,15 @@ export function getPageType(url: URL): PageType | null {
     return null;
 }
 
+// Older sidebars have separate panels. In the shared More menu, hide only this panel's links.
+function guidePanel(...paths: string[]): string {
+    const links = paths.map((path) => `a[href^="${path}"]`).join(', ');
+    return [
+        `ytd-guide-section-renderer:not(:has(a[href="/"], ytd-guide-collapsible-section-entry-renderer)):has(${links})`,
+        `ytd-guide-collapsible-section-entry-renderer ytd-guide-entry-renderer:has(> :is(${links}))`,
+    ].join(', ');
+}
+
 const ELEMENTS = [
     // Header
     {
@@ -348,21 +357,35 @@ const ELEMENTS = [
         label: 'Hide Explore Panel',
         category: 'Sidebar',
         pageTypes: [],
-        css: 'ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href^="/gaming"], a[href^="/podcasts"], a[href^="/playables"], a[href^="/feed/storefront?bp=ogUCKAU"], a[href^="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"], a[href^="/channel/UC4R8DWoMoI7CAwX8_LjQHig"]), ytd-guide-collapsible-section-entry-renderer ytd-guide-entry-renderer:has(> a[href^="/gaming"], > a[href^="/podcasts"], > a[href^="/playables"], > a[href^="/feed/storefront?bp=ogUCKAU"], > a[href^="/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ"], > a[href^="/channel/UC4R8DWoMoI7CAwX8_LjQHig"])',
+        css: /* @__PURE__ */ guidePanel(
+            '/gaming',
+            '/podcasts',
+            '/playables',
+            '/feed/charts',
+            '/feed/storefront?bp=ogUCKAU',
+            '/channel/UC-9-kyTW8ZkZNDHQJ6FgpwQ',
+            '/channel/UC4R8DWoMoI7CAwX8_LjQHig',
+        ),
     },
     {
         id: 'more-from-youtube-panel',
         label: 'Hide More From YouTube Panel',
         category: 'Sidebar',
         pageTypes: [],
-        css: 'ytd-guide-section-renderer:not(:has(a[href="/"])):has(a[href^="/premium"], a[href^="https://music.youtube.com"], a[href^="https://www.youtubekids.com"], a[href^="/labs"]), ytd-guide-collapsible-section-entry-renderer ytd-guide-entry-renderer:has(> a[href^="/premium"], > a[href^="https://music.youtube.com"], > a[href^="https://www.youtubekids.com"], > a[href^="/labs"])',
+        css: /* @__PURE__ */ guidePanel(
+            '/premium',
+            'https://music.youtube.com',
+            'https://www.youtubekids.com',
+            '/labs',
+            '/channel_memberships',
+        ),
     },
     {
         id: 'more-menu',
-        label: 'Hide More Menu (Memberships, Music, Gaming, ...)',
+        label: 'Hide More Menu (Charts, Memberships, Music, Gaming)',
         category: 'Sidebar',
         pageTypes: [],
-        css: 'ytd-guide-collapsible-section-entry-renderer:has(a[href="/channel_memberships"], a[href="/gaming"], a[href^="https://www.youtubekids.com"])',
+        css: 'ytd-guide-collapsible-section-entry-renderer:has([id="header-entry"] > a[title="More"], a[href^="/feed/charts"], a[href^="/channel_memberships"], a[href^="/gaming"], a[href^="https://www.youtubekids.com"])',
     },
     {
         id: 'settings-panel',

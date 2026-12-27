@@ -57,7 +57,9 @@ export class ElementHider {
     }
 
     apply(toggles: YoutubeToggles): void {
-        this.enabled = YOUTUBE_ELEMENTS.filter((element) => toggles[element.id]);
+        // These two panels share a single heading in YouTube's grouped sidebar.
+        const hideMore = toggles['explore-panel'] && toggles['more-from-youtube-panel'];
+        this.enabled = YOUTUBE_ELEMENTS.filter(({ id }) => toggles[id] || (id === 'more-menu' && hideMore));
         this.render();
     }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react';
 import { count, ENTRIES, searchEntries, useSettings, type Entry, type ScreenEntry } from '../entries';
 import { useEscape } from '../hooks/useEscape';
 import { Icon } from './Icon';
@@ -8,6 +8,9 @@ interface SettingsListProps {
     readonly onQueryChange: (query: string) => void;
     readonly activeId: string | null;
     readonly onActiveChange: (id: string | null) => void;
+    /** Keep rows visible after switching them off so the user can switch them back. */
+    readonly onlyOn: ReadonlySet<string> | null;
+    readonly onFilterChange: (ids: ReadonlySet<string> | null) => void;
     readonly onOpen: (entry: ScreenEntry) => void;
 }
 
@@ -19,16 +22,23 @@ function scrollToRow(id: string) {
     document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
 }
 
-export function SettingsList({ query, onQueryChange, activeId, onActiveChange, onOpen }: SettingsListProps) {
+export function SettingsList({
+    query,
+    onQueryChange,
+    activeId,
+    onActiveChange,
+    onlyOn,
+    onFilterChange,
+    onOpen,
+}: SettingsListProps) {
     const settings = useSettings();
-    // The rows that were on when the filter was opened: a row switched off stays, so it can be switched back.
-    const [onlyOn, setOnlyOn] = useState<ReadonlySet<string> | null>(null);
     const input = useRef<HTMLInputElement>(null);
     const list = useRef<HTMLDivElement>(null);
 
     const { loaded } = settings;
     const hasQuery = query.trim() !== '';
-    const matches = useMemo(() => (hasQuery ? searchEntries(query) : ENTRIES), [hasQuery, query]);
+    const [limits] = settings.limits;
+    const matches = useMemo(() => (hasQuery ? searchEntries(query, limits) : ENTRIES), [hasQuery, query, limits]);
     const visible = loaded ? matches.filter((entry) => !onlyOn || onlyOn.has(entry.id)) : [];
     const activeIndex = Math.max(
         0,
@@ -41,7 +51,7 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
         if (loaded && selected) scrollToRow(selected.id);
     }, [loaded]);
 
-    const isOn = (entry: Entry) => 'isOn' in entry && entry.isOn(settings);
+    const isOn = (entry: Entry) => entry.isOn?.(settings) ?? false;
     const onEntries = ENTRIES.filter(isOn);
 
     const activate = (entry: Entry) => {
@@ -61,7 +71,7 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
     };
 
     const filterOn = (enabled: boolean) => {
-        setOnlyOn(enabled ? new Set(onEntries.map((entry) => entry.id)) : null);
+        onFilterChange(enabled ? new Set(onEntries.map((entry) => entry.id)) : null);
         showFromTop();
     };
 
@@ -89,7 +99,7 @@ export function SettingsList({ query, onQueryChange, activeId, onActiveChange, o
     };
 
     const renderRow = (entry: Entry) => {
-        const isToggle = 'isOn' in entry;
+        const isToggle = 'toggle' in entry;
         return (
             <div
                 key={entry.id}

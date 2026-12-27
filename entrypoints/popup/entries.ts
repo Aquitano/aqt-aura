@@ -1,7 +1,14 @@
 import { blinkistAutosaveItem, getBlinkistBooksIndex } from '@/utils/blinkist';
 import { getEnabledSources, goodlibSettingsItem, mergeSettings, SOURCE_KEYS, SOURCE_META } from '@/utils/goodreads';
 import { formatPlaybackSpeed, playbackSpeedItem } from '@/utils/playback';
-import { currentLimits, timeLimitsItem } from '@/utils/time-limits';
+import {
+    currentLimits,
+    findLimits,
+    normalizeDomain,
+    parseDomainInput,
+    timeLimitsItem,
+    type TimeLimit,
+} from '@/utils/time-limits';
 import { YOUTUBE_CATEGORIES, YOUTUBE_ELEMENTS, youtubeTogglesItem } from '@/utils/youtube';
 import Fuse from 'fuse.js';
 import { useEffect, useState, type ComponentType } from 'react';
@@ -43,6 +50,7 @@ interface BaseEntry {
 
 export interface ScreenEntry extends BaseEntry {
     readonly Screen: ComponentType<{ readonly onBack: () => void }>;
+    readonly isOn?: (settings: Settings) => boolean;
     /** Short summary at the end of the row. */
     readonly status: (settings: Settings) => string;
 }
@@ -59,6 +67,19 @@ export function count(amount: number, noun: string): string {
     return `${amount} ${noun}${amount === 1 ? '' : 's'}`;
 }
 
+const TIME_LIMITS: ScreenEntry = {
+    id: 'screen:timelimits',
+    label: 'Time limits',
+    group: 'Features',
+    keywords: 'daily minutes budget block site domain usage',
+    Screen: TimeLimitScreen,
+    isOn: ({ limits: [stored] }) => currentLimits(stored).length > 0,
+    status: ({ limits: [stored] }) => {
+        const sites = currentLimits(stored).length;
+        return sites > 0 ? count(sites, 'site') : 'None set';
+    },
+};
+
 const FEATURES: readonly ScreenEntry[] = [
     {
         id: 'screen:speed',
@@ -68,17 +89,7 @@ const FEATURES: readonly ScreenEntry[] = [
         Screen: SpeedScreen,
         status: ({ speed: [speed] }) => formatPlaybackSpeed(speed),
     },
-    {
-        id: 'screen:timelimits',
-        label: 'Time limits',
-        group: 'Features',
-        keywords: 'time limits daily minutes budget block site domain usage',
-        Screen: TimeLimitScreen,
-        status: ({ limits: [stored] }) => {
-            const sites = currentLimits(stored).length;
-            return sites > 0 ? count(sites, 'site') : 'None set';
-        },
-    },
+    TIME_LIMITS,
     {
         id: 'screen:goodreads',
         label: 'Book search',
@@ -132,19 +143,75 @@ const BLINKIST_AUTOSAVE: ToggleEntry = {
 
 export const ENTRIES: readonly Entry[] = [...FEATURES, ...YOUTUBE, ...BOOK_SOURCES, BLINKIST_AUTOSAVE];
 
-const fuse = new Fuse(ENTRIES, {
-    keys: [
-        { name: 'label', weight: 10 },
-        { name: 'group', weight: 1 },
-        { name: 'keywords', weight: 1 },
-    ],
-    useTokenSearch: true,
-    tokenMatch: 'all',
-    threshold: 0.3,
-    ignoreLocation: true,
-});
+function words(text: string): string[] {
+    return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
 
-/** Entries matching every word of the query, best match first. */
-export function searchEntries(query: string): Entry[] {
-    return fuse.search(query).map((result) => result.item);
+const index = ENTRIES.map((entry) => {
+    const title = entry.label.replace(/ \(.*/, '');
+    const compact = words(title.replace(/^Hide /, '')).join('');
+    return {
+        entry,
+        label: words(entry.label),
+        titleLength: title.length,
+        other: words(`${entry.group} ${entry.keywords} ${compact}`),
+    };
+});
+const vocabulary = [...new Set(index.flatMap(({ label, other }) => [...label, ...other]))];
+const fuzzy = new Fuse(vocabulary, { threshold: 1 / 3, ignoreLocation: true });
+
+// Only correct a typo when no word starts with the input. "ads" should never find "downloads".
+function matchingWords(term: string): Set<string> {
+    const prefixes = vocabulary.filter((word) => word.startsWith(term));
+    if (prefixes.length || term.length < 4) return new Set(prefixes);
+    const typos = fuzzy.search(term).map(({ item }) => item);
+    return new Set(typos.filter((word) => word[0] === term[0] || word.length === term.length));
+}
+
+function rankedEntries(terms: string[]): Entry[] {
+    const matches = terms.map(matchingWords);
+    const phrase = terms.join(' ');
+    return index
+        .flatMap(({ entry, label, titleLength, other }) => {
+            if (label.join(' ') === phrase) return [{ entry, score: Infinity, titleLength }];
+            let score = 0;
+            for (const candidates of matches) {
+                // Earlier label words rank higher. Categories and keywords can narrow the results.
+                const position = label.findIndex((word) => candidates.has(word));
+                if (position >= 0) score += 1 / (position + 1);
+                else if (!other.some((word) => candidates.has(word))) return [];
+            }
+            return [{ entry, score, titleLength }];
+        })
+        .sort((a, b) => b.score - a.score || (a.score ? a.titleLength - b.titleLength : 0))
+        .map(({ entry }) => entry);
+}
+
+/** Join split words such as "side bar" without dropping the other search terms. */
+function queryTerms(query: string): string[] {
+    const terms: string[] = [];
+    for (const word of words(query)) {
+        const previous = terms.at(-1);
+        if (previous && index.some(({ label }) => label.includes(previous + word))) {
+            terms[terms.length - 1] = previous + word;
+        } else {
+            terms.push(word === 'yt' ? 'youtube' : word);
+        }
+    }
+    return terms;
+}
+
+export function searchEntries(query: string, limits: readonly TimeLimit[] = []): Entry[] {
+    const active = currentLimits(limits);
+    const host = query.includes('.') && parseDomainInput(query);
+    if (host && findLimits(active, host).length) return [TIME_LIMITS];
+
+    const terms = queryTerms(query);
+    if (!terms.length) return [];
+    const results = rankedEntries(terms);
+    const site = normalizeDomain(query);
+    if (site && !results.includes(TIME_LIMITS) && active.some(({ domain }) => domain.startsWith(site))) {
+        results.push(TIME_LIMITS);
+    }
+    return results;
 }
