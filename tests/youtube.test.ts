@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { shortsToWatchUrl } from '@/entrypoints/youtube.content/behaviors';
 import { buildStylesheet } from '@/entrypoints/youtube.content/element-hider';
 import { getPageType, PAGE_TYPES, YOUTUBE_ELEMENTS, type YoutubeElement } from '@/utils/youtube';
+import { isMusicGenre } from '@/utils/playback';
 
 const page = (path: string) => getPageType(new URL(path, 'https://www.youtube.com'));
 
@@ -50,6 +51,17 @@ describe('shortsToWatchUrl', () => {
 
     it('ignores other pages', () => {
         expect(shortsToWatchUrl(new URL('https://www.youtube.com/watch?v=abc'))).toBeNull();
+    });
+});
+
+describe('isMusicGenre', () => {
+    it("recognizes YouTube's music category", () => {
+        expect(isMusicGenre(' Music ')).toBe(true);
+    });
+
+    it('does not classify other categories as music', () => {
+        expect(isMusicGenre('Podcast')).toBe(false);
+        expect(isMusicGenre(null)).toBe(false);
     });
 });
 

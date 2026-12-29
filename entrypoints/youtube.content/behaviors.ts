@@ -1,5 +1,6 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import { getMainVideo } from '@/utils/playback';
+import { autoplayListKind, shouldStopAutoplay, type AutoplayMode } from '@/utils/autoplay';
+import { getMainVideo, getRenderedVideoId } from '@/utils/playback';
 import type { YoutubeToggles } from '@/utils/youtube';
 
 const SHORTS_PATH = /^\/shorts\/([\w-]+)/;
@@ -41,10 +42,80 @@ export function closeHiddenPanels(toggles: YoutubeToggles): void {
 }
 
 /** Switches YouTube's autoplay off, which also removes the "Up next" countdown after a video. */
-export function turnOffAutoplay(toggles: YoutubeToggles): void {
+function turnOffAutoplay(): void {
     // Home, search and channel pages carry an empty player whose button ignores clicks and stays on.
-    if (!toggles['disable-autoplay'] || !getMainVideo()?.readyState) return;
+    if (!getMainVideo()?.readyState) return;
     document.querySelector<HTMLElement>('#movie_player .ytp-autonav-toggle-button[aria-checked="true"]')?.click();
+}
+
+export interface AutoplayPolicy {
+    readonly mode: AutoplayMode;
+    readonly mixLimit: number;
+}
+
+/** Applies autoplay rules without interfering with a user's manual next-video clicks. */
+export class AutoplayController {
+    private listId: string | null = null;
+    private videoId: string | null = null;
+    private mixCount = 0;
+    private lastMode: AutoplayMode | null = null;
+
+    constructor(
+        ctx: ContentScriptContext,
+        private readonly getToggles: () => YoutubeToggles,
+        private readonly getPolicy: () => AutoplayPolicy,
+    ) {
+        ctx.addEventListener(document, 'ended', this.onEnded, { capture: true });
+    }
+
+    maintain(): void {
+        const policy = this.getEffectivePolicy();
+        this.syncState(policy);
+        if (policy.mode === 'native') return;
+
+        const kind = autoplayListKind(location.href);
+        if (shouldStopAutoplay(policy.mode, kind, this.mixCount, policy.mixLimit)) {
+            turnOffAutoplay();
+        }
+    }
+
+    private readonly onEnded = (event: Event): void => {
+        if (event.target !== getMainVideo()) return;
+        this.maintain();
+    };
+
+    private getEffectivePolicy(): AutoplayPolicy {
+        const policy = this.getPolicy();
+        return this.getToggles()['disable-autoplay'] ? { ...policy, mode: 'off' } : policy;
+    }
+
+    private syncState(policy: AutoplayPolicy): void {
+        if (policy.mode !== this.lastMode) {
+            this.lastMode = policy.mode;
+            this.listId = null;
+            this.videoId = null;
+            this.mixCount = 0;
+        }
+
+        if (autoplayListKind(location.href) !== 'mix') {
+            this.listId = null;
+            this.videoId = null;
+            this.mixCount = 0;
+            return;
+        }
+
+        const url = new URL(location.href);
+        const listId = url.searchParams.get('list');
+        const videoId = getRenderedVideoId() ?? url.searchParams.get('v');
+        if (listId !== this.listId) {
+            this.listId = listId;
+            this.videoId = videoId;
+            this.mixCount = 1;
+        } else if (videoId && videoId !== this.videoId) {
+            this.videoId = videoId;
+            this.mixCount++;
+        }
+    }
 }
 
 const UNWANTED_PLAYERS = [

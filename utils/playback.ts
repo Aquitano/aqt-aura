@@ -12,6 +12,12 @@ export const playbackSpeedItem = storage.defineItem<number>('local:youtube_playb
 const SPEED_TOLERANCE = 0.05;
 const ARTIST_BADGE_SELECTOR = 'ytd-channel-name [aria-label="Official Artist Channel"]';
 const CHANNEL_NAME_SELECTOR = 'ytd-channel-name a';
+const GENRE_SELECTOR = 'meta[itemprop="genre"]';
+const VIDEO_ID_SELECTOR = 'meta[itemprop="videoId"]';
+
+export function isMusicGenre(value: string | null | undefined): boolean {
+    return value?.trim().toLowerCase() === 'music';
+}
 
 export function normalizePlaybackSpeed(value: unknown): number {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -131,12 +137,19 @@ export class PlaybackManager {
         }
         if (this.isMusicCache) return true;
 
-        // Only a positive result is cached: the channel badge renders after playback has already started.
+        // Only positive results are cached. The channel badge can render after playback has already started,
+        // so a later maintenance pass can still recognize it.
         // Scoped to the video's own metadata: related videos in the sidebar carry the same badge, and searching
         // the whole document every second gets expensive once comments have loaded.
-        const metadata = document.getElementsByTagName('ytd-watch-metadata').item(0);
+        const metadataVideoId = document.head?.querySelector<HTMLMetaElement>(VIDEO_ID_SELECTOR)?.content;
+        const metadataIsCurrent = !videoId || !metadataVideoId || metadataVideoId === videoId;
+        const metadata = metadataIsCurrent ? document.getElementsByTagName('ytd-watch-metadata').item(0) : null;
         const channelName = metadata?.querySelector(CHANNEL_NAME_SELECTOR)?.textContent?.trim();
-        this.isMusicCache = !!metadata?.querySelector(ARTIST_BADGE_SELECTOR) || !!channelName?.endsWith(' - Topic');
+        const genre = document.head?.querySelector<HTMLMetaElement>(GENRE_SELECTOR)?.content;
+        this.isMusicCache =
+            !!metadata?.querySelector(ARTIST_BADGE_SELECTOR) ||
+            !!channelName?.endsWith(' - Topic') ||
+            isMusicGenre(genre);
         return this.isMusicCache;
     }
 }

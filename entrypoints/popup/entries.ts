@@ -1,4 +1,5 @@
 import { blinkistAutosaveItem, getBlinkistBooksIndex } from '@/utils/blinkist';
+import { autoplayMixLimitItem, autoplayModeItem, formatAutoplayMode } from '@/utils/autoplay';
 import { getEnabledSources, goodlibSettingsItem, mergeSettings, SOURCE_KEYS, SOURCE_META } from '@/utils/goodreads';
 import { formatPlaybackSpeed, playbackSpeedItem } from '@/utils/playback';
 import {
@@ -13,6 +14,7 @@ import { YOUTUBE_CATEGORIES, YOUTUBE_ELEMENTS, youtubeTogglesItem } from '@/util
 import Fuse from 'fuse.js';
 import { useEffect, useState, type ComponentType } from 'react';
 import { BlinkistScreen } from './components/BlinkistScreen';
+import { AutoplayScreen } from './components/AutoplayScreen';
 import { GoodreadsScreen } from './components/GoodreadsScreen';
 import { SpeedScreen } from './components/SpeedScreen';
 import { TimeLimitScreen } from './components/TimeLimitScreen';
@@ -25,6 +27,8 @@ export function useSettings() {
         goodlib: useStorageItem(goodlibSettingsItem),
         autosave: useStorageItem(blinkistAutosaveItem),
         speed: useStorageItem(playbackSpeedItem),
+        autoplayMode: useStorageItem(autoplayModeItem),
+        autoplayMixLimit: useStorageItem(autoplayMixLimitItem),
         limits: useStorageItem(timeLimitsItem),
     };
     const [bookCount, setBookCount] = useState<number | null>(null);
@@ -88,6 +92,15 @@ const FEATURES: readonly ScreenEntry[] = [
         keywords: 'playback speed YouTube default rate faster slower',
         Screen: SpeedScreen,
         status: ({ speed: [speed] }) => formatPlaybackSpeed(speed),
+    },
+    {
+        id: 'screen:autoplay',
+        label: 'Autoplay rules',
+        group: 'Features',
+        keywords: 'autoplay up next playlist queue mix suggested videos stop',
+        Screen: AutoplayScreen,
+        status: ({ autoplayMode: [mode], autoplayMixLimit: [mixLimit], youtube: [toggles] }) =>
+            formatAutoplayMode(toggles['disable-autoplay'] ? 'off' : mode, mixLimit),
     },
     TIME_LIMITS,
     {
