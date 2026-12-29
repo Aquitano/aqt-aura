@@ -242,7 +242,7 @@ const ELEMENTS = [
         label: 'Hide Shorts Button',
         category: 'Sidebar',
         pageTypes: [],
-        css: ':is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):has(> a[title="Shorts"], > a[title="YouTube Shorts"])',
+        css: ':is(ytd-guide-entry-renderer, ytd-mini-guide-entry-renderer):has(> a[title="Shorts"], > a[title="YouTube Shorts"], > a[href^="/shorts"])',
     },
 
     // Shorts
