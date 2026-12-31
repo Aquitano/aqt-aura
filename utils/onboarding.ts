@@ -34,7 +34,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'calm',
         name: 'Calm',
-        description: 'Hides Shorts, news and related videos. Autoplays playlists only',
+        description: 'Hides Shorts, news and related videos. Only playlists autoplay',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
@@ -51,7 +51,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'focus',
         name: 'Focus',
-        description: 'Also stops all autoplay and skips sponsors, intros and outros',
+        description: 'Calm, plus no autoplay at all. Skips sponsors, intros and outros',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
@@ -75,7 +75,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'essential',
         name: 'Minimal',
-        description: 'Also hides page ads, comments, descriptions and view counts',
+        description: 'Focus, plus page ads, comments and video details are hidden',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
@@ -116,4 +116,24 @@ export function applyOnboardingPreset(current: YoutubeToggles, preset: Onboardin
     for (const id of preset.youtube) next[id] = true;
     if (preset.autoplay === 'off') next['disable-autoplay'] = true;
     return next;
+}
+
+export function getAppliedOnboardingPreset(
+    toggles: YoutubeToggles,
+    autoplay: AutoplayMode,
+): OnboardingPreset | undefined {
+    return ONBOARDING_PRESETS.find((preset) => {
+        if (preset.autoplay !== autoplay) return false;
+        return ONBOARDING_MANAGED_TOGGLES.every((id) => {
+            const expected = id === 'disable-autoplay' ? preset.autoplay === 'off' : preset.youtube.includes(id);
+            return Boolean(toggles[id]) === expected;
+        });
+    });
+}
+
+export function getOnboardingPresetStatus(toggles: YoutubeToggles, autoplay: AutoplayMode): string {
+    const applied = getAppliedOnboardingPreset(toggles, autoplay);
+    if (applied) return applied.name;
+    const hasManagedSettings = autoplay !== 'native' || ONBOARDING_MANAGED_TOGGLES.some((id) => Boolean(toggles[id]));
+    return hasManagedSettings ? 'Custom' : 'None';
 }

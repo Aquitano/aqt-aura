@@ -1,6 +1,7 @@
 import { blinkistAutosaveItem, getBlinkistBooksIndex } from '@/utils/blinkist';
 import { autoplayMixLimitItem, autoplayModeItem, formatAutoplayMode } from '@/utils/autoplay';
 import { getEnabledSources, goodlibSettingsItem, mergeSettings, SOURCE_KEYS, SOURCE_META } from '@/utils/goodreads';
+import { getOnboardingPresetStatus } from '@/utils/onboarding';
 import { formatPlaybackSpeed, playbackSpeedItem } from '@/utils/playback';
 import {
     currentLimits,
@@ -91,7 +92,7 @@ const SETUP_GUIDE: ScreenEntry = {
     group: 'Features',
     keywords: 'welcome preset presets onboarding setup guide calm focus minimal',
     Screen: OnboardingScreen,
-    status: () => '',
+    status: ({ youtube: [toggles], autoplayMode: [mode] }) => getOnboardingPresetStatus(toggles, mode),
 };
 
 const FEATURES: readonly ScreenEntry[] = [

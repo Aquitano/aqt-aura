@@ -1,26 +1,158 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { autoplayModeItem } from '@/utils/autoplay';
 import {
     applyOnboardingPreset,
+    getAppliedOnboardingPreset,
     onboardingCompleteItem,
     ONBOARDING_PRESETS,
     type OnboardingPreset,
 } from '@/utils/onboarding';
 import { youtubeTogglesItem } from '@/utils/youtube';
 import { ScreenHeader } from './ScreenHeader';
+import { Icon } from './Icon';
 import { useStorageItem } from '../hooks/useStorageItem';
+import { useEscape } from '../hooks/useEscape';
 
 interface OnboardingScreenProps {
     readonly onBack?: () => void;
 }
 
+type OnboardingStep = 'welcome' | 'choose' | 'complete';
+interface PreviewVariant {
+    readonly showSideCard: boolean;
+    readonly showSponsors: boolean;
+    readonly showAutoplay: boolean;
+    readonly showDescription: boolean;
+    readonly showComments: boolean;
+}
+
+function presetById(id: OnboardingPreset['id'] | null) {
+    return id ? ONBOARDING_PRESETS.find((preset) => preset.id === id) : undefined;
+}
+
+function AuraPreview({
+    presetId,
+    className,
+}: {
+    readonly presetId?: OnboardingPreset['id'];
+    readonly className?: string;
+}) {
+    const preset = presetId ? presetById(presetId) : undefined;
+    const hides = (toggle: OnboardingPreset['youtube'][number]) => Boolean(preset?.youtube.includes(toggle));
+    const variant: PreviewVariant = {
+        showSideCard: !hides('video-suggested-videos'),
+        showSponsors: !hides('skip-sponsor'),
+        showAutoplay: !preset || preset.autoplay !== 'off',
+        showDescription: !hides('video-description'),
+        showComments: !hides('video-comments'),
+    };
+
+    return (
+        <div className={`onboarding-preview${className ? ` ${className}` : ''}`} aria-hidden="true">
+            <div className="preview-window-body">
+                <div className="preview-video">
+                    <span className="preview-play" />
+                    <span className="preview-video-line" />
+                    <span className="preview-video-line short" />
+                    <span className={`preview-sponsor-mark${variant.showSponsors ? '' : ' is-hidden'}`} />
+                    <span className={`preview-autoplay-mark${variant.showAutoplay ? '' : ' is-hidden'}`} />
+                </div>
+                <div className="preview-sidebar">
+                    <span className={`preview-sidebar-card${variant.showSideCard ? '' : ' is-hidden'}`} />
+                    <span className={`preview-sidebar-card short${variant.showSideCard ? '' : ' is-hidden'}`} />
+                </div>
+                <div className="preview-meta">
+                    <span className="preview-meta-line title" />
+                    <span className={`preview-meta-line${variant.showDescription ? '' : ' is-hidden'}`} />
+                    <span className={`preview-meta-line comments${variant.showComments ? '' : ' is-hidden'}`} />
+                </div>
+            </div>
+        </div>
+    );
+}
+
+interface StepFooterProps {
+    readonly primaryLabel: string;
+    readonly onPrimary?: () => void;
+    readonly primaryType?: 'button' | 'submit';
+    readonly disabled?: boolean;
+    readonly secondaryLabel?: string;
+    readonly onSecondary?: () => void;
+    readonly note?: string;
+    readonly primaryRef?: RefObject<HTMLButtonElement | null>;
+    readonly primaryAriaDescribedBy?: string;
+}
+
+function StepFooter({
+    primaryLabel,
+    onPrimary,
+    primaryType = 'button',
+    disabled = false,
+    secondaryLabel,
+    onSecondary,
+    note,
+    primaryRef,
+    primaryAriaDescribedBy,
+}: StepFooterProps) {
+    return (
+        <footer className="onboarding-footer">
+            {note && <p className="onboarding-footer-note">{note}</p>}
+            <div className="onboarding-footer-main">
+                {secondaryLabel && onSecondary && (
+                    <button className="onboarding-footer-secondary" type="button" onClick={onSecondary}>
+                        {secondaryLabel}
+                    </button>
+                )}
+                <button
+                    ref={primaryRef}
+                    className="button primary onboarding-cta"
+                    type={primaryType}
+                    disabled={disabled}
+                    onClick={onPrimary}
+                    aria-describedby={primaryAriaDescribedBy}
+                >
+                    <span>{primaryLabel}</span>
+                    {!disabled && (
+                        <kbd className="onboarding-cta-hint" aria-hidden="true">
+                            ↵
+                        </kbd>
+                    )}
+                </button>
+            </div>
+        </footer>
+    );
+}
+
 export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
-    const [selectedId, setSelectedId] = useState<OnboardingPreset['id'] | null>(onBack ? null : 'calm');
-    const [, setToggles, togglesLoaded] = useStorageItem(youtubeTogglesItem);
-    const [, setAutoplay, autoplayLoaded] = useStorageItem(autoplayModeItem);
+    const compact = Boolean(onBack);
+    const [step, setStep] = useState<OnboardingStep>(compact ? 'choose' : 'welcome');
+    const [selectedId, setSelectedId] = useState<OnboardingPreset['id'] | null>(compact ? null : 'calm');
+    const [toggles, setToggles, togglesLoaded] = useStorageItem(youtubeTogglesItem);
+    const [autoplay, setAutoplay, autoplayLoaded] = useStorageItem(autoplayModeItem);
     const [, setComplete] = useStorageItem(onboardingCompleteItem);
-    const selected = selectedId ? ONBOARDING_PRESETS.find((preset) => preset.id === selectedId) : undefined;
     const settingsLoaded = togglesLoaded && autoplayLoaded;
+    const activePreset = compact && settingsLoaded ? getAppliedOnboardingPreset(toggles, autoplay) : undefined;
+    const effectiveSelectedId = selectedId ?? activePreset?.id ?? null;
+    const selected = presetById(effectiveSelectedId);
+    const titleId = compact ? 'presets-title' : 'onboarding-title';
+    const welcomeButtonRef = useRef<HTMLButtonElement>(null);
+    const doneButtonRef = useRef<HTMLButtonElement>(null);
+    const presetInputRefs = useRef<Record<OnboardingPreset['id'], HTMLInputElement | null>>({
+        calm: null,
+        focus: null,
+        essential: null,
+    });
+
+    useEscape(!compact && step === 'choose' ? () => setStep('welcome') : null);
+
+    useEffect(() => {
+        if (step === 'welcome') welcomeButtonRef.current?.focus({ focusVisible: false });
+        if (step === 'choose') {
+            const id = effectiveSelectedId ?? ONBOARDING_PRESETS[0]?.id;
+            if (id) presetInputRefs.current[id]?.focus({ focusVisible: effectiveSelectedId === null });
+        }
+        if (step === 'complete') doneButtonRef.current?.focus({ focusVisible: false });
+    }, [effectiveSelectedId, step]);
 
     const finish = () => {
         setComplete(true);
@@ -31,69 +163,136 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
         if (!settingsLoaded || !selected) return;
         setToggles((current) => applyOnboardingPreset(current, selected));
         setAutoplay(selected.autoplay);
-        finish();
+        if (compact) {
+            finish();
+            return;
+        }
+        setStep('complete');
     };
 
-    const presetForm = (
-        <form
-            className={`onboarding-panel${onBack ? ' onboarding-panel-compact' : ''}`}
-            onSubmit={(event) => {
-                event.preventDefault();
-                applyPreset();
-            }}
-        >
-            {!onBack && <h1 id="onboarding-title">Clean up YouTube</h1>}
-            <p className="onboarding-lead">Pick a starting point.</p>
-            <fieldset className="preset-list">
-                <legend className="sr-only">Choose a preset</legend>
-                {ONBOARDING_PRESETS.map((preset) => (
-                    <label key={preset.id} className={`preset-card ${selectedId === preset.id ? 'is-selected' : ''}`}>
-                        <input
-                            className="preset-input"
-                            type="radio"
-                            name="onboarding-preset"
-                            value={preset.id}
-                            checked={selectedId === preset.id}
-                            onChange={() => setSelectedId(preset.id)}
-                            autoFocus={!onBack && preset.id === 'calm'}
+    const flow = (
+        <div className={`onboarding-flow${compact ? ' is-compact' : ''}`}>
+            <div className="onboarding-flow-top">{!compact && <span className="onboarding-brand">AQT Aura</span>}</div>
+
+            <div className="onboarding-stage">
+                {step === 'welcome' && (
+                    <section className="onboarding-slide" aria-labelledby={titleId}>
+                        <div className="onboarding-slide-content onboarding-welcome-content">
+                            <AuraPreview className="onboarding-welcome-preview" />
+                            <div className="onboarding-copy onboarding-copy-centered">
+                                <h1 id={titleId}>Clean up YouTube.</h1>
+                                <p>Hide Shorts, related videos and other distractions.</p>
+                            </div>
+                        </div>
+                        <StepFooter
+                            primaryLabel="Get started"
+                            onPrimary={() => setStep('choose')}
+                            secondaryLabel="Skip setup"
+                            onSecondary={finish}
+                            primaryRef={welcomeButtonRef}
                         />
-                        <span className="preset-copy">
-                            <strong>{preset.name}</strong>
-                            <span>{preset.description}</span>
-                        </span>
-                    </label>
-                ))}
-            </fieldset>
-            <button className="button primary onboarding-cta" type="submit" disabled={!settingsLoaded || !selected}>
-                Apply preset
-            </button>
-            {onBack ? (
-                <p className="onboarding-footnote">
-                    Replaces your autoplay rule and any switches these presets control.
-                </p>
-            ) : (
-                <p className="onboarding-footnote">
-                    You can change everything later.{' '}
-                    <button className="onboarding-skip-inline" type="button" onClick={finish}>
-                        Skip setup
-                    </button>
-                </p>
-            )}
-        </form>
+                    </section>
+                )}
+
+                {step === 'choose' && (
+                    <form
+                        className="onboarding-slide"
+                        aria-labelledby={titleId}
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            applyPreset();
+                        }}
+                    >
+                        <div className="onboarding-slide-content onboarding-choice-content">
+                            <div className="onboarding-copy">
+                                {compact ? (
+                                    <p className="onboarding-settings-intro" id={titleId}>
+                                        Choose a starting point.
+                                    </p>
+                                ) : (
+                                    <h1 id={titleId}>How much should Aura hide?</h1>
+                                )}
+                                {!compact && <p>You can change this anytime.</p>}
+                            </div>
+                            {!compact && selected && <AuraPreview presetId={selected.id} />}
+                            <fieldset className="preset-options">
+                                <legend className="sr-only">Choose how much Aura should hide</legend>
+                                {ONBOARDING_PRESETS.map((preset) => {
+                                    return (
+                                        <label
+                                            className={`preset-option${effectiveSelectedId === preset.id ? ' is-selected' : ''}`}
+                                            key={preset.id}
+                                        >
+                                            <input
+                                                className="preset-option-input"
+                                                type="radio"
+                                                name="onboarding-preset"
+                                                value={preset.id}
+                                                checked={effectiveSelectedId === preset.id}
+                                                onChange={() => setSelectedId(preset.id)}
+                                                ref={(element) => {
+                                                    presetInputRefs.current[preset.id] = element;
+                                                }}
+                                            />
+                                            <span className="preset-option-mark" />
+                                            <span className="preset-option-copy">
+                                                <strong>{preset.name}</strong>
+                                                <span>{preset.description}</span>
+                                            </span>
+                                        </label>
+                                    );
+                                })}
+                            </fieldset>
+                        </div>
+                        <StepFooter
+                            primaryLabel={selected ? `Use ${selected.name}` : 'Choose a preset'}
+                            primaryType="submit"
+                            disabled={!settingsLoaded || !selected}
+                            secondaryLabel={compact ? undefined : 'Back'}
+                            onSecondary={compact ? undefined : () => setStep('welcome')}
+                            note={compact ? 'Replaces autoplay and every switch these presets manage.' : undefined}
+                        />
+                    </form>
+                )}
+
+                {step === 'complete' && selected && (
+                    <section className="onboarding-slide" aria-labelledby={titleId}>
+                        <div className="onboarding-slide-content onboarding-complete-content">
+                            <div className="onboarding-success" aria-hidden="true">
+                                <span className="onboarding-success-ring" />
+                                <span className="onboarding-success-check">
+                                    <Icon name="check" />
+                                </span>
+                            </div>
+                            <div className="onboarding-copy onboarding-copy-centered">
+                                <h1 id={titleId}>{selected.name} is on.</h1>
+                                <p id="onboarding-complete-description">Change it anytime under Presets.</p>
+                            </div>
+                        </div>
+                        <StepFooter
+                            primaryLabel="Done"
+                            onPrimary={finish}
+                            primaryRef={doneButtonRef}
+                            primaryAriaDescribedBy="onboarding-complete-description"
+                        />
+                    </section>
+                )}
+            </div>
+        </div>
     );
 
-    if (onBack) {
+    if (compact) {
         return (
             <main className="screen">
-                <ScreenHeader title="Presets" onBack={onBack} />
-                <div className="screen-body">{presetForm}</div>
+                <ScreenHeader title="Presets" onBack={onBack!} />
+                <div className="screen-body onboarding-settings-body">{flow}</div>
             </main>
         );
     }
 
     return (
-        <main className="onboarding" aria-labelledby="onboarding-title">
-            <div className="onboarding-content">{presetForm}</div>
+        <main className="onboarding" aria-labelledby={titleId}>
+            {flow}
         </main>
     );
 }
