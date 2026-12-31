@@ -18,6 +18,7 @@ import { AutoplayScreen } from './components/AutoplayScreen';
 import { GoodreadsScreen } from './components/GoodreadsScreen';
 import { SpeedScreen } from './components/SpeedScreen';
 import { TimeLimitScreen } from './components/TimeLimitScreen';
+import { OnboardingScreen } from './components/OnboardingScreen';
 import { useStorageItem } from './hooks/useStorageItem';
 
 /** The stored values the entries show and change, each as `[value, update, loaded]`. */
@@ -82,6 +83,15 @@ const TIME_LIMITS: ScreenEntry = {
         const sites = currentLimits(stored).length;
         return sites > 0 ? count(sites, 'site') : 'None set';
     },
+};
+
+const SETUP_GUIDE: ScreenEntry = {
+    id: 'screen:onboarding',
+    label: 'Setup guide',
+    group: 'Start here',
+    keywords: 'welcome preset presets onboarding setup guide calm focus essentials',
+    Screen: OnboardingScreen,
+    status: () => 'Presets',
 };
 
 const FEATURES: readonly ScreenEntry[] = [
@@ -154,7 +164,7 @@ const BLINKIST_AUTOSAVE: ToggleEntry = {
     toggle: ({ autosave: [, update] }) => update((enabled) => !enabled),
 };
 
-export const ENTRIES: readonly Entry[] = [...FEATURES, ...YOUTUBE, ...BOOK_SOURCES, BLINKIST_AUTOSAVE];
+export const ENTRIES: readonly Entry[] = [SETUP_GUIDE, ...FEATURES, ...YOUTUBE, ...BOOK_SOURCES, BLINKIST_AUTOSAVE];
 
 function words(text: string): string[] {
     return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
