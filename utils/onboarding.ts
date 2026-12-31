@@ -29,14 +29,14 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'shorts',
         name: 'No Shorts',
-        description: 'Hides Shorts from feeds, search and the sidebar',
+        description: 'Hides Shorts in feeds, search and the sidebar',
         youtube: ['hide-shorts-everywhere', 'shorts-sidebar', 'search-shorts', 'subscriptions-shorts'],
         autoplay: 'native',
     },
     {
         id: 'calm',
         name: 'Calm',
-        description: 'Hide Shorts, news and related videos. Playlists still autoplay',
+        description: 'No Shorts, news or related videos. Only playlists autoplay',
         youtube: [
             'hide-shorts-everywhere',
             'shorts-sidebar',
@@ -79,7 +79,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'essential',
         name: 'Minimal',
-        description: 'Focus, plus hides ads, comments and video details',
+        description: 'Focus, plus hides feed ads, comments and video details',
         youtube: [
             'hide-shorts-everywhere',
             'shorts-sidebar',

@@ -18,6 +18,8 @@ import { useEscape } from '../hooks/useEscape';
 
 interface OnboardingScreenProps {
     readonly onBack?: () => void;
+    readonly onFinish?: () => void;
+    readonly onSessionStart?: () => void;
 }
 
 type OnboardingStep = 'welcome' | 'choose' | 'complete';
@@ -147,7 +149,7 @@ function StepFooter({
     );
 }
 
-export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
+export function OnboardingScreen({ onBack, onFinish, onSessionStart }: OnboardingScreenProps) {
     const compact = Boolean(onBack);
     const [step, setStep] = useState<OnboardingStep>(compact ? 'choose' : 'welcome');
     const [selectedId, setSelectedId] = useState<OnboardingPreset['id'] | null>(null);
@@ -179,6 +181,10 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
     useEscape(!compact && step === 'choose' ? () => setStep('welcome') : null);
 
     useEffect(() => {
+        onSessionStart?.();
+    }, [onSessionStart]);
+
+    useEffect(() => {
         if (step === 'welcome') welcomeButtonRef.current?.focus({ focusVisible: false });
         if (step === 'choose') {
             const id = effectiveSelectedId ?? ONBOARDING_PRESETS[0]?.id;
@@ -195,14 +201,15 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
     const finish = () => {
         markComplete();
         onBack?.();
+        onFinish?.();
     };
 
     const applyPreset = () => {
         if (!settingsLoaded || !selected) return;
         setToggles((current) => applyOnboardingPreset(current, selected));
         setAutoplay(selected.autoplay);
+        markComplete();
         if (compact) {
-            markComplete();
             onBack?.();
             return;
         }
@@ -235,7 +242,7 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                 {step === 'choose' && (
                     <form
                         className="onboarding-slide"
-                        aria-labelledby={titleId}
+                        aria-labelledby={compact ? undefined : titleId}
                         onSubmit={(event) => {
                             event.preventDefault();
                             applyPreset();
@@ -285,7 +292,7 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                             onSecondary={compact ? undefined : () => setStep('welcome')}
                             note={
                                 settingsLoaded && existingPresetStatus && existingPresetStatus !== 'None'
-                                    ? 'Replaces autoplay and every switch these presets manage.'
+                                    ? 'Overwrites ad, comment, sponsor and autoplay settings.'
                                     : undefined
                             }
                         />
@@ -303,7 +310,7 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                             </div>
                             <div className="onboarding-copy onboarding-copy-centered">
                                 <h1 id={titleId}>{selected.name} is on.</h1>
-                                <p id="onboarding-complete-description">Change it anytime under Presets.</p>
+                                <p id="onboarding-complete-description">{selected.name} preset is on.</p>
                             </div>
                         </div>
                         <StepFooter
@@ -320,7 +327,7 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
 
     if (compact) {
         return (
-            <main className="screen">
+            <main className="screen" aria-label="Presets">
                 <ScreenHeader title="Presets" onBack={onBack!} />
                 <div className="screen-body onboarding-settings-body">{flow}</div>
             </main>

@@ -90,7 +90,7 @@ const SETUP_GUIDE: ScreenEntry = {
     id: 'screen:presets',
     label: 'Presets',
     group: 'Features',
-    keywords: 'welcome preset presets onboarding setup guide calm focus minimal',
+    keywords: 'welcome preset presets onboarding setup guide no shorts calm focus minimal',
     Screen: OnboardingScreen,
     status: ({ youtube: [toggles], autoplayMode: [mode] }) => getOnboardingPresetStatus(toggles, mode),
 };
