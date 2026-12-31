@@ -25,19 +25,16 @@ export interface OnboardingPreset {
     readonly id: 'calm' | 'focus' | 'essential';
     readonly name: string;
     readonly description: string;
-    readonly detail: string;
     readonly youtube: readonly YoutubeToggleId[];
     readonly autoplay: AutoplayMode;
-    readonly speed: number;
 }
 
 /** A small set of opinionated starting points. Users can change every switch later. */
 export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'calm',
-        name: 'A calmer feed',
-        description: 'Keep the good parts of YouTube and make the feed quieter.',
-        detail: 'Removes Shorts, noisy home sections, and suggested videos.',
+        name: 'Calm',
+        description: 'Hides Shorts, news and related videos. Autoplays playlists only',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
@@ -50,13 +47,11 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
             'subscriptions-shorts',
         ],
         autoplay: 'playlist',
-        speed: 1,
     },
     {
         id: 'focus',
-        name: 'Deep focus',
-        description: 'Open YouTube for one thing and leave with it done.',
-        detail: 'Adds a clean feed, stops autoplay, and skips sponsor segments.',
+        name: 'Focus',
+        description: 'Also stops all autoplay and skips sponsors, intros and outros',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
@@ -76,29 +71,36 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
             'skip-outro',
         ],
         autoplay: 'off',
-        speed: 1,
     },
     {
         id: 'essential',
-        name: 'Only the essentials',
-        description: 'Strip the page back to the video and the controls you need.',
-        detail: 'Hides Shorts, ads, comments, and extra video metadata.',
+        name: 'Minimal',
+        description: 'Also hides page ads, comments, descriptions and view counts',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
+            'home-news',
+            'home-playables',
+            'home-primetime-movies',
             'video-suggested-shorts',
+            'video-suggested-videos',
+            'video-related-infinite-scroll',
+            'video-end-screen',
             'search-shorts',
             'subscriptions-shorts',
+            'skip-sponsor',
+            'skip-selfpromo',
+            'skip-interaction',
+            'skip-intro',
+            'skip-outro',
             'ads',
             'video-comments',
             'video-comments-avatars',
             'video-views',
             'video-subscribers',
             'video-description',
-            'video-related-infinite-scroll',
         ],
         autoplay: 'off',
-        speed: 1,
     },
 ] as const;
 

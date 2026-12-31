@@ -86,12 +86,12 @@ const TIME_LIMITS: ScreenEntry = {
 };
 
 const SETUP_GUIDE: ScreenEntry = {
-    id: 'screen:onboarding',
-    label: 'Setup guide',
-    group: 'Start here',
-    keywords: 'welcome preset presets onboarding setup guide calm focus essentials',
+    id: 'screen:presets',
+    label: 'Presets',
+    group: 'Features',
+    keywords: 'welcome preset presets onboarding setup guide calm focus minimal',
     Screen: OnboardingScreen,
-    status: () => 'Presets',
+    status: () => '',
 };
 
 const FEATURES: readonly ScreenEntry[] = [
@@ -164,7 +164,7 @@ const BLINKIST_AUTOSAVE: ToggleEntry = {
     toggle: ({ autosave: [, update] }) => update((enabled) => !enabled),
 };
 
-export const ENTRIES: readonly Entry[] = [SETUP_GUIDE, ...FEATURES, ...YOUTUBE, ...BOOK_SOURCES, BLINKIST_AUTOSAVE];
+export const ENTRIES: readonly Entry[] = [...FEATURES, SETUP_GUIDE, ...YOUTUBE, ...BOOK_SOURCES, BLINKIST_AUTOSAVE];
 
 function words(text: string): string[] {
     return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
