@@ -62,6 +62,7 @@ function AuraPreview({
             <div className="preview-window-body">
                 <div className="preview-browser-bar">
                     <span className="preview-youtube-mark" />
+                    <span className="preview-youtube-wordmark">YouTube</span>
                     <span className="preview-search-line" />
                     <span className="preview-avatar" />
                 </div>
@@ -73,10 +74,10 @@ function AuraPreview({
                     <span className={`preview-autoplay-mark${variant.showAutoplay ? '' : ' is-hidden'}`} />
                 </div>
                 <div className="preview-sidebar">
-                    <div className={`preview-shorts-rail${variant.showShorts ? '' : ' is-hidden'}`}>
+                    <div className={`preview-shorts-rail${variant.showShorts ? '' : ' is-removed'}`}>
                         <span className="preview-shorts-heading">
                             <span className="preview-shorts-icon" />
-                            Shorts
+                            <span className="preview-shorts-heading-text">Shorts</span>
                         </span>
                         <span className="preview-shorts-card" />
                         <span className="preview-shorts-card small" />
@@ -88,10 +89,6 @@ function AuraPreview({
                     <span className="preview-meta-line title" />
                     <span className={`preview-meta-line${variant.showDescription ? '' : ' is-hidden'}`} />
                     <span className={`preview-meta-line comments${variant.showComments ? '' : ' is-hidden'}`} />
-                </div>
-                <div className={`preview-cut-label${variant.showShorts ? '' : ' is-visible'}`}>
-                    <span className="preview-cut-line" />
-                    <span>Shorts hidden</span>
                 </div>
             </div>
         </div>
@@ -167,12 +164,13 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
             ? (activePreset?.id ?? null)
             : existingPresetStatus === 'Custom'
               ? null
-              : (activePreset?.id ?? 'calm'));
+              : (activePreset?.id ?? 'shorts'));
     const selected = presetById(effectiveSelectedId);
     const titleId = compact ? 'presets-title' : 'onboarding-title';
     const welcomeButtonRef = useRef<HTMLButtonElement>(null);
     const doneButtonRef = useRef<HTMLButtonElement>(null);
     const presetInputRefs = useRef<Record<OnboardingPreset['id'], HTMLInputElement | null>>({
+        shorts: null,
         calm: null,
         focus: null,
         essential: null,
@@ -203,8 +201,8 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
         if (!settingsLoaded || !selected) return;
         setToggles((current) => applyOnboardingPreset(current, selected));
         setAutoplay(selected.autoplay);
-        markComplete();
         if (compact) {
+            markComplete();
             onBack?.();
             return;
         }
@@ -219,15 +217,15 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                 {step === 'welcome' && (
                     <section className="onboarding-slide" aria-labelledby={titleId}>
                         <div className="onboarding-slide-content onboarding-welcome-content">
-                            <AuraPreview presetId="calm" animateCleanup className="onboarding-welcome-preview" />
+                            <AuraPreview presetId="shorts" animateCleanup className="onboarding-welcome-preview" />
                             <div className="onboarding-copy onboarding-copy-centered">
                                 <h1 id={titleId}>Make YouTube quieter.</h1>
                             </div>
                         </div>
                         <StepFooter
-                            primaryLabel="Get started"
+                            primaryLabel="Choose a preset"
                             onPrimary={() => setStep('choose')}
-                            secondaryLabel="Skip setup"
+                            secondaryLabel="Skip"
                             onSecondary={finish}
                             primaryRef={welcomeButtonRef}
                         />
@@ -244,17 +242,12 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                         }}
                     >
                         <div className="onboarding-slide-content onboarding-choice-content">
-                            <div className="onboarding-copy">
-                                {compact ? (
-                                    <p className="onboarding-settings-intro" id={titleId}>
-                                        Choose a starting point.
-                                    </p>
-                                ) : (
-                                    <h1 id={titleId}>Choose your starting point.</h1>
-                                )}
-                                {!compact && <p>You can change this anytime.</p>}
-                            </div>
-                            {!compact && selected && <AuraPreview presetId={selected.id} />}
+                            {!compact && (
+                                <div className="onboarding-copy">
+                                    <h1 id={titleId}>How much should Aura hide?</h1>
+                                </div>
+                            )}
+                            {!compact && <AuraPreview presetId={selected?.id} />}
                             <fieldset className="preset-options">
                                 <legend className="sr-only">Choose how much Aura should hide</legend>
                                 {ONBOARDING_PRESETS.map((preset) => {
@@ -278,12 +271,6 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                                             <span className="preset-option-copy">
                                                 <strong>{preset.name}</strong>
                                                 <span>{preset.description}</span>
-                                                {preset.youtube.includes('hide-shorts-everywhere') && (
-                                                    <span className="preset-option-feature">
-                                                        <span className="preset-option-feature-dot" />
-                                                        Hides Shorts everywhere
-                                                    </span>
-                                                )}
                                             </span>
                                         </label>
                                     );

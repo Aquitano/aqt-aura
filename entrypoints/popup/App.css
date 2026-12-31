@@ -782,6 +782,13 @@ a {
     border-left: 4px solid #25201e;
 }
 
+.preview-youtube-wordmark {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 8px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+}
+
 .preview-search-line {
     flex: 1;
     max-width: 88px;
@@ -849,7 +856,7 @@ a {
     width: 8px;
     height: 5px;
     border-radius: 2px;
-    background: var(--accent);
+    background: rgba(255, 255, 255, 0.3);
     transition:
         opacity 160ms ease-out,
         transform 160ms ease-out;
@@ -884,7 +891,7 @@ a {
     position: relative;
     display: grid;
     align-content: start;
-    gap: 4px;
+    gap: 3px;
     padding-top: 1px;
 }
 
@@ -896,11 +903,6 @@ a {
     border: 1px solid rgba(255, 125, 77, 0.48);
     border-radius: 6px;
     background: rgba(255, 125, 77, 0.1);
-    transform-origin: right center;
-    transition:
-        opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
-        transform 180ms cubic-bezier(0.23, 1, 0.32, 1),
-        clip-path 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .preview-shorts-heading {
@@ -922,25 +924,43 @@ a {
 
 .preview-shorts-card {
     display: block;
-    height: 16px;
+    height: 14px;
     border-radius: 3px;
     background: rgba(255, 255, 255, 0.2);
+    transition:
+        opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+        transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .preview-shorts-card.small {
     background: rgba(255, 255, 255, 0.12);
 }
 
-.preview-shorts-rail.is-hidden {
+.preview-shorts-rail.is-removed {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.035);
+}
+
+.preview-shorts-rail.is-removed .preview-shorts-heading {
+    color: var(--text-soft);
+}
+
+.preview-shorts-rail.is-removed .preview-shorts-heading-text {
+    text-decoration-line: line-through;
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 1px;
+}
+
+.preview-shorts-rail.is-removed .preview-shorts-card {
     opacity: 0;
-    clip-path: inset(0 100% 0 0);
-    transform: translateX(-6px) scale(0.98);
+    transform: scaleX(0.6);
 }
 
 .preview-sidebar-card {
+    position: relative;
     display: block;
     width: 100%;
-    height: 18px;
+    height: 16px;
     border-radius: 5px;
     background: rgba(255, 255, 255, 0.08);
     transition:
@@ -948,12 +968,29 @@ a {
         transform 160ms ease-out;
 }
 
-.preview-sidebar-card.short {
-    width: 72%;
+.preview-sidebar-card::before {
+    position: absolute;
+    inset: 3px auto 3px 3px;
+    width: 31%;
+    border-radius: 3px;
+    background: #3a3431;
+    content: '';
 }
 
-.preview-sidebar:has(.preview-shorts-rail.is-hidden) .preview-sidebar-card:not(.is-hidden) {
-    transform: translateY(-38px);
+.preview-sidebar-card::after {
+    position: absolute;
+    top: 4px;
+    left: 39%;
+    width: 43%;
+    height: 3px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.22);
+    box-shadow: 0 6px 0 rgba(255, 255, 255, 0.1);
+    content: '';
+}
+
+.preview-sidebar-card.short {
+    width: 72%;
 }
 
 .preview-meta {
@@ -986,34 +1023,6 @@ a {
     background: rgba(255, 255, 255, 0.14);
 }
 
-.preview-cut-label {
-    position: absolute;
-    right: 12px;
-    top: 42px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--accent);
-    font-size: 8px;
-    font-weight: 600;
-    opacity: 0;
-    transform: translateY(3px);
-    transition:
-        opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
-        transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.preview-cut-label.is-visible {
-    opacity: 1;
-    transform: translateY(0);
-}
-
-.preview-cut-line {
-    width: 20px;
-    border-top: 1px solid var(--accent);
-    box-shadow: 0 0 5px rgba(255, 125, 77, 0.6);
-}
-
 .preview-sponsor-mark.is-hidden,
 .preview-autoplay-mark.is-hidden,
 .preview-sidebar-card.is-hidden,
@@ -1023,8 +1032,8 @@ a {
 }
 
 .onboarding-welcome-preview {
-    width: 220px;
-    height: 142px;
+    width: 280px;
+    height: 160px;
     margin: 0 auto 28px;
 }
 
@@ -1138,23 +1147,6 @@ a {
     white-space: normal;
 }
 
-.preset-option-copy .preset-option-feature {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--accent);
-    font-size: 11px;
-    font-weight: 600;
-}
-
-.preset-option-feature-dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 2px rgba(255, 125, 77, 0.14);
-}
-
 .onboarding-complete-content {
     align-items: center;
 }
@@ -1210,24 +1202,11 @@ a {
 @keyframes preview-shorts-cut {
     from {
         opacity: 1;
-        clip-path: inset(0);
         transform: translateX(0) scale(1);
     }
     to {
         opacity: 0;
-        clip-path: inset(0 100% 0 0);
-        transform: translateX(-6px) scale(0.98);
-    }
-}
-
-@keyframes preview-cut-label {
-    from {
-        opacity: 0;
-        transform: translateY(3px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
+        transform: translateX(-4px) scale(0.6);
     }
 }
 
@@ -1253,20 +1232,15 @@ a {
     }
 }
 
-.onboarding-preview.is-animated .preview-shorts-rail.is-hidden {
-    animation: preview-shorts-cut 280ms 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
-}
-
-.onboarding-preview.is-animated .preview-cut-label.is-visible {
-    animation: preview-cut-label 180ms 460ms cubic-bezier(0.23, 1, 0.32, 1) both;
+.onboarding-preview.is-animated .preview-shorts-rail.is-removed .preview-shorts-card {
+    animation: preview-shorts-cut 280ms 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
     .onboarding-slide,
     .onboarding-success-ring,
     .onboarding-success-check,
-    .onboarding-preview.is-animated .preview-shorts-rail.is-hidden,
-    .onboarding-preview.is-animated .preview-cut-label.is-visible {
+    .onboarding-preview.is-animated .preview-shorts-rail.is-removed .preview-shorts-card {
         animation: none;
     }
 
@@ -1274,12 +1248,8 @@ a {
     .preview-sponsor-mark,
     .preview-autoplay-mark,
     .preview-sidebar-card,
-    .preview-meta-line {
-        transition: none;
-    }
-
-    .preview-shorts-rail,
-    .preview-cut-label {
+    .preview-meta-line,
+    .preview-shorts-card {
         transition: none;
     }
 

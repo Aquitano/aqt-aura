@@ -6,7 +6,7 @@ export const onboardingCompleteItem = storage.defineItem<boolean>('local:onboard
 });
 
 /** Bump this when the first-run experience changes enough to deserve a fresh introduction. */
-export const ONBOARDING_VERSION = 2;
+export const ONBOARDING_VERSION = 3;
 
 export const onboardingVersionItem = storage.defineItem<number>('local:onboarding_version', {
     fallback: 0,
@@ -17,7 +17,7 @@ export function shouldShowOnboarding(completed: boolean, version: number): boole
 }
 
 export interface OnboardingPreset {
-    readonly id: 'calm' | 'focus' | 'essential';
+    readonly id: 'shorts' | 'calm' | 'focus' | 'essential';
     readonly name: string;
     readonly description: string;
     readonly youtube: readonly YoutubeToggleId[];
@@ -27,11 +27,19 @@ export interface OnboardingPreset {
 /** A small set of opinionated starting points. Users can change every switch later. */
 export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
+        id: 'shorts',
+        name: 'No Shorts',
+        description: 'Hides Shorts from feeds, search and the sidebar',
+        youtube: ['hide-shorts-everywhere', 'shorts-sidebar', 'search-shorts', 'subscriptions-shorts'],
+        autoplay: 'native',
+    },
+    {
         id: 'calm',
         name: 'Calm',
-        description: 'Hides Shorts, news and related videos. Playlists still autoplay',
+        description: 'Hide Shorts, news and related videos. Playlists still autoplay',
         youtube: [
             'hide-shorts-everywhere',
+            'shorts-sidebar',
             'home-shorts',
             'home-news',
             'home-playables',
@@ -49,6 +57,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
         description: 'Calm, plus no autoplay. Skips sponsors, intros and outros',
         youtube: [
             'hide-shorts-everywhere',
+            'shorts-sidebar',
             'home-shorts',
             'home-news',
             'home-playables',
@@ -73,6 +82,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
         description: 'Focus, plus hides ads, comments and video details',
         youtube: [
             'hide-shorts-everywhere',
+            'shorts-sidebar',
             'home-shorts',
             'home-news',
             'home-playables',

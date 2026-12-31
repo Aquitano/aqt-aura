@@ -17,6 +17,13 @@ describe('onboarding presets', () => {
         expect(getAppliedOnboardingPreset(toggles, preset!.autoplay)?.id).toBe('focus');
     });
 
+    it('offers a Shorts-only starting point without changing autoplay', () => {
+        const preset = ONBOARDING_PRESETS.find(({ id }) => id === 'shorts');
+        expect(preset?.autoplay).toBe('native');
+        expect(preset?.youtube).toContain('hide-shorts-everywhere');
+        expect(preset?.youtube).toContain('shorts-sidebar');
+    });
+
     it('returns custom when a managed switch no longer matches', () => {
         const preset = ONBOARDING_PRESETS.find(({ id }) => id === 'calm');
         expect(preset).toBeDefined();
