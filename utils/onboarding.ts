@@ -16,21 +16,6 @@ export function shouldShowOnboarding(completed: boolean, version: number): boole
     return !completed || version < ONBOARDING_VERSION;
 }
 
-const EXISTING_SETTINGS_KEYS = [
-    'local:youtube_toggles',
-    'local:goodlib_settings',
-    'local:blinkist_autosave_enabled',
-    'local:youtube_playback_speed',
-    'local:youtube_autoplay_mode',
-    'local:time_limits',
-] as const;
-
-/** Detect legacy installs that have settings but have never recorded an onboarding completion. */
-export async function hasExistingAuraSettings(): Promise<boolean> {
-    const values = await storage.getItems([...EXISTING_SETTINGS_KEYS]);
-    return values.some(({ value }) => value !== null);
-}
-
 export interface OnboardingPreset {
     readonly id: 'calm' | 'focus' | 'essential';
     readonly name: string;
@@ -44,7 +29,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'calm',
         name: 'Calm',
-        description: 'Shorts, news and related videos stay out of sight',
+        description: 'Hides Shorts, news and related videos. Playlists still autoplay',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
@@ -61,7 +46,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'focus',
         name: 'Focus',
-        description: 'Calm, plus no autoplay or sponsor segments',
+        description: 'Calm, plus no autoplay. Skips sponsors, intros and outros',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
@@ -85,7 +70,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'essential',
         name: 'Minimal',
-        description: 'Focus, plus a quieter player and page',
+        description: 'Focus, plus hides ads, comments and video details',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',

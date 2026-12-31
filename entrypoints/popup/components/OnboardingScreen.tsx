@@ -3,6 +3,7 @@ import { autoplayModeItem } from '@/utils/autoplay';
 import {
     applyOnboardingPreset,
     getAppliedOnboardingPreset,
+    getOnboardingPresetStatus,
     onboardingCompleteItem,
     onboardingVersionItem,
     ONBOARDING_PRESETS,
@@ -55,7 +56,7 @@ function AuraPreview({
 
     return (
         <div
-            className={`onboarding-preview${className ? ` ${className}` : ''}${!variant.showShorts ? ' is-clean' : ''}${animateCleanup ? ' is-animated' : ''}`}
+            className={`onboarding-preview${className ? ` ${className}` : ''}${animateCleanup ? ' is-animated' : ''}`}
             aria-hidden="true"
         >
             <div className="preview-window-body">
@@ -152,14 +153,21 @@ function StepFooter({
 export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
     const compact = Boolean(onBack);
     const [step, setStep] = useState<OnboardingStep>(compact ? 'choose' : 'welcome');
-    const [selectedId, setSelectedId] = useState<OnboardingPreset['id'] | null>(compact ? null : 'calm');
+    const [selectedId, setSelectedId] = useState<OnboardingPreset['id'] | null>(null);
     const [toggles, setToggles, togglesLoaded] = useStorageItem(youtubeTogglesItem);
     const [autoplay, setAutoplay, autoplayLoaded] = useStorageItem(autoplayModeItem);
     const [, setComplete] = useStorageItem(onboardingCompleteItem);
     const [, setOnboardingVersion] = useStorageItem(onboardingVersionItem);
     const settingsLoaded = togglesLoaded && autoplayLoaded;
-    const activePreset = compact && settingsLoaded ? getAppliedOnboardingPreset(toggles, autoplay) : undefined;
-    const effectiveSelectedId = selectedId ?? activePreset?.id ?? null;
+    const activePreset = settingsLoaded ? getAppliedOnboardingPreset(toggles, autoplay) : undefined;
+    const existingPresetStatus = settingsLoaded ? getOnboardingPresetStatus(toggles, autoplay) : undefined;
+    const effectiveSelectedId =
+        selectedId ??
+        (compact
+            ? (activePreset?.id ?? null)
+            : existingPresetStatus === 'Custom'
+              ? null
+              : (activePreset?.id ?? 'calm'));
     const selected = presetById(effectiveSelectedId);
     const titleId = compact ? 'presets-title' : 'onboarding-title';
     const welcomeButtonRef = useRef<HTMLButtonElement>(null);
@@ -181,9 +189,13 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
         if (step === 'complete') doneButtonRef.current?.focus({ focusVisible: false });
     }, [effectiveSelectedId, step]);
 
-    const finish = () => {
+    const markComplete = () => {
         setComplete(true);
         setOnboardingVersion(ONBOARDING_VERSION);
+    };
+
+    const finish = () => {
+        markComplete();
         onBack?.();
     };
 
@@ -191,8 +203,9 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
         if (!settingsLoaded || !selected) return;
         setToggles((current) => applyOnboardingPreset(current, selected));
         setAutoplay(selected.autoplay);
+        markComplete();
         if (compact) {
-            finish();
+            onBack?.();
             return;
         }
         setStep('complete');
@@ -269,7 +282,7 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                                                 {preset.youtube.includes('hide-shorts-everywhere') && (
                                                     <span className="preset-option-feature">
                                                         <span className="preset-option-feature-dot" />
-                                                        Shorts everywhere
+                                                        Hides Shorts everywhere
                                                     </span>
                                                 )}
                                             </span>
@@ -284,7 +297,11 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                             disabled={!settingsLoaded || !selected}
                             secondaryLabel={compact ? undefined : 'Back'}
                             onSecondary={compact ? undefined : () => setStep('welcome')}
-                            note={compact ? 'Replaces autoplay and every switch these presets manage.' : undefined}
+                            note={
+                                settingsLoaded && existingPresetStatus && existingPresetStatus !== 'None'
+                                    ? 'Replaces autoplay and every switch these presets manage.'
+                                    : undefined
+                            }
                         />
                     </form>
                 )}
