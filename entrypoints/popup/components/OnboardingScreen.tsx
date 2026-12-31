@@ -4,7 +4,9 @@ import {
     applyOnboardingPreset,
     getAppliedOnboardingPreset,
     onboardingCompleteItem,
+    onboardingVersionItem,
     ONBOARDING_PRESETS,
+    ONBOARDING_VERSION,
     type OnboardingPreset,
 } from '@/utils/onboarding';
 import { youtubeTogglesItem } from '@/utils/youtube';
@@ -19,6 +21,7 @@ interface OnboardingScreenProps {
 
 type OnboardingStep = 'welcome' | 'choose' | 'complete';
 interface PreviewVariant {
+    readonly showShorts: boolean;
     readonly showSideCard: boolean;
     readonly showSponsors: boolean;
     readonly showAutoplay: boolean;
@@ -33,13 +36,16 @@ function presetById(id: OnboardingPreset['id'] | null) {
 function AuraPreview({
     presetId,
     className,
+    animateCleanup = false,
 }: {
     readonly presetId?: OnboardingPreset['id'];
     readonly className?: string;
+    readonly animateCleanup?: boolean;
 }) {
     const preset = presetId ? presetById(presetId) : undefined;
     const hides = (toggle: OnboardingPreset['youtube'][number]) => Boolean(preset?.youtube.includes(toggle));
     const variant: PreviewVariant = {
+        showShorts: !hides('hide-shorts-everywhere'),
         showSideCard: !hides('video-suggested-videos'),
         showSponsors: !hides('skip-sponsor'),
         showAutoplay: !preset || preset.autoplay !== 'off',
@@ -48,8 +54,16 @@ function AuraPreview({
     };
 
     return (
-        <div className={`onboarding-preview${className ? ` ${className}` : ''}`} aria-hidden="true">
+        <div
+            className={`onboarding-preview${className ? ` ${className}` : ''}${!variant.showShorts ? ' is-clean' : ''}${animateCleanup ? ' is-animated' : ''}`}
+            aria-hidden="true"
+        >
             <div className="preview-window-body">
+                <div className="preview-browser-bar">
+                    <span className="preview-youtube-mark" />
+                    <span className="preview-search-line" />
+                    <span className="preview-avatar" />
+                </div>
                 <div className="preview-video">
                     <span className="preview-play" />
                     <span className="preview-video-line" />
@@ -58,6 +72,14 @@ function AuraPreview({
                     <span className={`preview-autoplay-mark${variant.showAutoplay ? '' : ' is-hidden'}`} />
                 </div>
                 <div className="preview-sidebar">
+                    <div className={`preview-shorts-rail${variant.showShorts ? '' : ' is-hidden'}`}>
+                        <span className="preview-shorts-heading">
+                            <span className="preview-shorts-icon" />
+                            Shorts
+                        </span>
+                        <span className="preview-shorts-card" />
+                        <span className="preview-shorts-card small" />
+                    </div>
                     <span className={`preview-sidebar-card${variant.showSideCard ? '' : ' is-hidden'}`} />
                     <span className={`preview-sidebar-card short${variant.showSideCard ? '' : ' is-hidden'}`} />
                 </div>
@@ -65,6 +87,10 @@ function AuraPreview({
                     <span className="preview-meta-line title" />
                     <span className={`preview-meta-line${variant.showDescription ? '' : ' is-hidden'}`} />
                     <span className={`preview-meta-line comments${variant.showComments ? '' : ' is-hidden'}`} />
+                </div>
+                <div className={`preview-cut-label${variant.showShorts ? '' : ' is-visible'}`}>
+                    <span className="preview-cut-line" />
+                    <span>Shorts hidden</span>
                 </div>
             </div>
         </div>
@@ -130,6 +156,7 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
     const [toggles, setToggles, togglesLoaded] = useStorageItem(youtubeTogglesItem);
     const [autoplay, setAutoplay, autoplayLoaded] = useStorageItem(autoplayModeItem);
     const [, setComplete] = useStorageItem(onboardingCompleteItem);
+    const [, setOnboardingVersion] = useStorageItem(onboardingVersionItem);
     const settingsLoaded = togglesLoaded && autoplayLoaded;
     const activePreset = compact && settingsLoaded ? getAppliedOnboardingPreset(toggles, autoplay) : undefined;
     const effectiveSelectedId = selectedId ?? activePreset?.id ?? null;
@@ -156,6 +183,7 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
 
     const finish = () => {
         setComplete(true);
+        setOnboardingVersion(ONBOARDING_VERSION);
         onBack?.();
     };
 
@@ -178,10 +206,10 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                 {step === 'welcome' && (
                     <section className="onboarding-slide" aria-labelledby={titleId}>
                         <div className="onboarding-slide-content onboarding-welcome-content">
-                            <AuraPreview className="onboarding-welcome-preview" />
+                            <AuraPreview presetId="calm" animateCleanup className="onboarding-welcome-preview" />
                             <div className="onboarding-copy onboarding-copy-centered">
-                                <h1 id={titleId}>Clean up YouTube.</h1>
-                                <p>Hide Shorts, related videos and other distractions.</p>
+                                <h1 id={titleId}>Make YouTube quieter.</h1>
+                                <p>Start with Shorts hidden everywhere.</p>
                             </div>
                         </div>
                         <StepFooter
@@ -210,7 +238,7 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                                         Choose a starting point.
                                     </p>
                                 ) : (
-                                    <h1 id={titleId}>How much should Aura hide?</h1>
+                                    <h1 id={titleId}>Choose your starting point.</h1>
                                 )}
                                 {!compact && <p>You can change this anytime.</p>}
                             </div>
@@ -238,6 +266,12 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                                             <span className="preset-option-copy">
                                                 <strong>{preset.name}</strong>
                                                 <span>{preset.description}</span>
+                                                {preset.youtube.includes('hide-shorts-everywhere') && (
+                                                    <span className="preset-option-feature">
+                                                        <span className="preset-option-feature-dot" />
+                                                        Shorts everywhere
+                                                    </span>
+                                                )}
                                             </span>
                                         </label>
                                     );

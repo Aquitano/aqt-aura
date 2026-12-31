@@ -5,6 +5,17 @@ export const onboardingCompleteItem = storage.defineItem<boolean>('local:onboard
     fallback: false,
 });
 
+/** Bump this when the first-run experience changes enough to deserve a fresh introduction. */
+export const ONBOARDING_VERSION = 2;
+
+export const onboardingVersionItem = storage.defineItem<number>('local:onboarding_version', {
+    fallback: 0,
+});
+
+export function shouldShowOnboarding(completed: boolean, version: number): boolean {
+    return !completed || version < ONBOARDING_VERSION;
+}
+
 const EXISTING_SETTINGS_KEYS = [
     'local:youtube_toggles',
     'local:goodlib_settings',
@@ -14,7 +25,7 @@ const EXISTING_SETTINGS_KEYS = [
     'local:time_limits',
 ] as const;
 
-/** Existing installations with any saved Aura choice should open their settings as usual. */
+/** Detect legacy installs that have settings but have never recorded an onboarding completion. */
 export async function hasExistingAuraSettings(): Promise<boolean> {
     const values = await storage.getItems([...EXISTING_SETTINGS_KEYS]);
     return values.some(({ value }) => value !== null);
@@ -33,7 +44,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'calm',
         name: 'Calm',
-        description: 'Hides Shorts, news and related videos. Only playlists autoplay',
+        description: 'Shorts, news and related videos stay out of sight',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
@@ -50,7 +61,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'focus',
         name: 'Focus',
-        description: 'Calm, plus no autoplay at all. Skips sponsors, intros and outros',
+        description: 'Calm, plus no autoplay or sponsor segments',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',
@@ -74,7 +85,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'essential',
         name: 'Minimal',
-        description: 'Focus, plus page ads, comments and video details are hidden',
+        description: 'Focus, plus a quieter player and page',
         youtube: [
             'hide-shorts-everywhere',
             'home-shorts',

@@ -4,6 +4,8 @@ import {
     getAppliedOnboardingPreset,
     getOnboardingPresetStatus,
     ONBOARDING_PRESETS,
+    ONBOARDING_VERSION,
+    shouldShowOnboarding,
 } from '@/utils/onboarding';
 
 describe('onboarding presets', () => {
@@ -26,5 +28,11 @@ describe('onboarding presets', () => {
 
     it('shows none before any preset-related setting is enabled', () => {
         expect(getOnboardingPresetStatus({}, 'native')).toBe('None');
+    });
+
+    it('replays the current onboarding for an older completion', () => {
+        expect(shouldShowOnboarding(true, ONBOARDING_VERSION - 1)).toBe(true);
+        expect(shouldShowOnboarding(true, ONBOARDING_VERSION)).toBe(false);
+        expect(shouldShowOnboarding(false, ONBOARDING_VERSION)).toBe(true);
     });
 });
