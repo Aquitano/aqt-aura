@@ -9,7 +9,6 @@ const EXISTING_SETTINGS_KEYS = [
     'local:youtube_toggles',
     'local:goodlib_settings',
     'local:blinkist_autosave_enabled',
-    'local:blinkist_books_index',
     'local:youtube_playback_speed',
     'local:youtube_autoplay_mode',
     'local:time_limits',
