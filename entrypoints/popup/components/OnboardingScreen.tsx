@@ -222,7 +222,6 @@ export function OnboardingScreen({ onBack }: OnboardingScreenProps) {
                             <AuraPreview presetId="calm" animateCleanup className="onboarding-welcome-preview" />
                             <div className="onboarding-copy onboarding-copy-centered">
                                 <h1 id={titleId}>Make YouTube quieter.</h1>
-                                <p>Start with Shorts hidden everywhere.</p>
                             </div>
                         </div>
                         <StepFooter
