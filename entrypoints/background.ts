@@ -29,13 +29,18 @@ export default defineBackground(() => {
 
     // A tick still waiting in the queue reads the latest state when it runs, so bursts collapse into it.
     let tickQueued = false;
+    let tickAgain = false;
     let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     const scheduleTick = () => {
-        if (tickQueued) return;
+        if (tickQueued) {
+            // Keep at most one fresh pass behind the current one. The old implementation cleared
+            // tickQueued before awaiting tick(), so tab update bursts built an unbounded promise queue.
+            tickAgain = true;
+            return;
+        }
         tickQueued = true;
         pending = pending
             .then(async () => {
-                tickQueued = false;
                 const deadline = await tick();
                 clearTimeout(deadlineTimer);
                 if (deadline !== undefined) deadlineTimer = setTimeout(scheduleTick, deadline - Date.now());
@@ -44,14 +49,21 @@ export default defineBackground(() => {
                 // Closing the last window also removes tabs after Chrome stops accepting API calls.
                 if (error instanceof Error && error.message === 'The browser is shutting down.') return;
                 console.error('[AQT] Time tracking failed:', error);
+            })
+            .finally(() => {
+                tickQueued = false;
+                if (tickAgain) {
+                    tickAgain = false;
+                    scheduleTick();
+                }
             });
     };
 
     browser.tabs.onActivated.addListener(scheduleTick);
     // Closing a background tab that was playing sound does not activate another tab.
     browser.tabs.onRemoved.addListener(scheduleTick);
-    browser.tabs.onUpdated.addListener((_tabId, { url, status, audible }) => {
-        if (url || status || audible !== undefined) scheduleTick();
+    browser.tabs.onUpdated.addListener((_tabId, { url, audible }) => {
+        if (url || audible !== undefined) scheduleTick();
     });
     browser.windows.onFocusChanged.addListener(scheduleTick);
     browser.alarms.onAlarm.addListener((alarm) => {
