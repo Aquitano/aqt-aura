@@ -24,47 +24,68 @@ import { Icon } from './Icon';
 import { ScreenHeader } from './ScreenHeader';
 import { YoutubeScene } from './YoutubeScene';
 
-/** Long enough to recognize the page before parts of it are cut away. */
+/** Long enough for the page to arrive and be recognized before parts of it are cut away. */
 const FIRST_CUT_DELAY = 1100;
 
-const STEPS = ['welcome', 'level', 'speed'] as const;
+const STEPS = ['welcome', 'preset', 'speed'] as const;
 type Step = (typeof STEPS)[number];
 
 /** `current` keeps the switches the user already had. */
 type Choice = OnboardingPreset['id'] | 'current';
 
-interface LevelPickerProps {
+/** The headline. Its "YouTube" becomes the logo of the page that follows. */
+function Hero({ logoRef }: { readonly logoRef: RefObject<SVGTextElement | null> }) {
+    const wordRef = useRef<HTMLSpanElement>(null);
+
+    useEffect(() => {
+        const word = wordRef.current;
+        const logo = logoRef.current?.getBoundingClientRect();
+        if (!word || !logo) return;
+        const { left, top, width, height } = word.getBoundingClientRect();
+        word.style.setProperty('--x', `${logo.left - left}px`);
+        word.style.setProperty('--y', `${logo.top + logo.height / 2 - top - height / 2}px`);
+        word.style.setProperty('--scale', `${logo.width / width}`);
+    }, [logoRef]);
+
+    return (
+        <h1 className="setup-hero">
+            <span>Make</span>{' '}
+            <span className="setup-hero-word" ref={wordRef}>
+                YouTube
+            </span>{' '}
+            <span>quieter.</span>
+        </h1>
+    );
+}
+
+interface PresetListProps {
     readonly choice: Choice;
     readonly offerCurrent: boolean;
     readonly onChange: (choice: Choice) => void;
     readonly focusRef: RefObject<HTMLInputElement | null>;
 }
 
-/** Each preset adds to the one above it, so the choice is how far down to go. */
-function LevelPicker({ choice, offerCurrent, onChange, focusRef }: LevelPickerProps) {
-    const level = ONBOARDING_PRESETS.findIndex(({ id }) => id === choice);
+function PresetList({ choice, offerCurrent, onChange, focusRef }: PresetListProps) {
     const options: readonly { id: Choice; name: string; description: string }[] = offerCurrent
         ? [...ONBOARDING_PRESETS, { id: 'current', name: 'Current', description: 'Change nothing' }]
         : ONBOARDING_PRESETS;
 
     return (
-        <fieldset className="levels" data-level={level}>
+        <fieldset className="presets">
             <legend className="sr-only">How much Aura hides</legend>
-            <span className="levels-rail" />
-            {options.map(({ id, name, description }, index) => (
-                <label key={id} className="level" data-included={index <= level || id === choice}>
+            {options.map(({ id, name, description }) => (
+                <label key={id} className="preset">
                     <input
                         type="radio"
-                        name="level"
+                        name="preset"
                         className="sr-only"
                         value={id}
                         checked={id === choice}
                         onChange={() => onChange(id)}
                         ref={id === choice ? focusRef : undefined}
                     />
-                    <span className="level-dot" />
-                    <span className="level-name">{name}</span>
-                    <span className="level-description">{description}</span>
+                    <span className="preset-name">{name}</span>
+                    <span className="preset-description">{description}</span>
                 </label>
             ))}
         </fieldset>
@@ -161,32 +182,34 @@ function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onS
         return onBack || getOnboardingPresetStatus(toggles, autoplay) === 'Custom' ? 'current' : 'shorts';
     });
     const [choice, setChoice] = useState(initialChoice);
-    const [step, setStep] = useState<Step>(onBack ? 'level' : 'welcome');
-    const [untouched, setUntouched] = useState(!onBack);
+    const [step, setStep] = useState<Step>(onBack ? 'preset' : 'welcome');
+    const [pageIntact, setPageIntact] = useState(!onBack);
     const [, setComplete] = useStorageItem(onboardingCompleteItem);
     const [, setVersion] = useStorageItem(onboardingVersionItem);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const logoRef = useRef<SVGTextElement>(null);
 
     const preset = ONBOARDING_PRESETS.find(({ id }) => id === choice);
     const next = preset
         ? { toggles: applyOnboardingPreset(original.toggles, preset), autoplay: preset.autoplay }
         : original;
-    const shown = untouched && step === 'welcome' ? { toggles: {}, autoplay: 'native' as const } : next;
+    const shown = pageIntact ? { toggles: {}, autoplay: 'native' as const } : next;
 
     useEffect(() => onSessionStart?.(), [onSessionStart]);
 
     useEffect(() => {
-        const timer = setTimeout(() => setUntouched(false), FIRST_CUT_DELAY);
+        if (step !== 'preset') return;
+        const timer = setTimeout(() => setPageIntact(false), FIRST_CUT_DELAY);
         return () => clearTimeout(timer);
-    }, []);
+    }, [step]);
 
     useEffect(() => {
         const target = step === 'welcome' ? buttonRef : inputRef;
         target.current?.focus({ focusVisible: false });
     }, [step]);
 
-    const goBack = () => setStep(step === 'speed' ? 'level' : 'welcome');
+    const goBack = () => setStep(step === 'speed' ? 'preset' : 'welcome');
     useEscape(onBack || step === 'welcome' ? null : goBack);
 
     const markComplete = () => {
@@ -202,8 +225,9 @@ function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onS
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (step === 'welcome') {
-            setStep('level');
-        } else if (step === 'level') {
+            setStep('preset');
+        } else if (step === 'preset') {
+            setPageIntact(false);
             onApply(next.toggles, next.autoplay);
             // Saved here already, because a click outside closes the popup at any time.
             markComplete();
@@ -215,7 +239,7 @@ function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onS
     };
 
     const compactLabel = choice === initialChoice ? 'Done' : `Use ${preset?.name ?? 'Current'}`;
-    const label = onBack ? compactLabel : { welcome: 'Get started', level: 'Continue', speed: 'Done' }[step];
+    const label = onBack ? compactLabel : { welcome: 'Get started', preset: 'Continue', speed: 'Done' }[step];
 
     return (
         <main className="screen" aria-label={onBack ? 'Presets' : 'Set up AQT Aura'}>
@@ -230,26 +254,28 @@ function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onS
                     if (event.key === 'Enter' && event.repeat) event.preventDefault();
                 }}
             >
-                <YoutubeScene {...shown} speed={speed} closeUp={step === 'speed'} />
+                <YoutubeScene {...shown} speed={speed} closeUp={step === 'speed'} logoRef={logoRef} />
+                {!onBack && <Hero logoRef={logoRef} />}
 
                 <div className="setup-sheet">
-                    <div className="setup-content" key={step}>
-                        {step === 'welcome' && <h1 className="setup-hero">Make YouTube quieter.</h1>}
-                        {step === 'level' && (
-                            <>
-                                {!onBack && <h1>How much should Aura hide?</h1>}
-                                <LevelPicker
-                                    choice={choice}
-                                    offerCurrent={initialChoice === 'current'}
-                                    onChange={setChoice}
-                                    focusRef={inputRef}
-                                />
-                            </>
-                        )}
-                        {step === 'speed' && (
+                    <div className="setup-content" key={step === 'speed' ? 'speed' : 'preset'}>
+                        {step === 'speed' ? (
                             <>
                                 <h1>How fast do you watch?</h1>
                                 <SpeedDial speed={speed} onChange={onSpeedChange} focusRef={inputRef} />
+                            </>
+                        ) : (
+                            <>
+                                {!onBack && <h1>How much should Aura hide?</h1>}
+                                <PresetList
+                                    choice={choice}
+                                    offerCurrent={initialChoice === 'current'}
+                                    onChange={(id) => {
+                                        setPageIntact(false);
+                                        setChoice(id);
+                                    }}
+                                    focusRef={inputRef}
+                                />
                             </>
                         )}
                     </div>

@@ -588,43 +588,95 @@ a {
 
 /* Presets and first run: a YouTube page with the choices on a sheet below it */
 .setup {
-    --sheet: 272px;
+    --stage: 272px;
     --footer: 56px;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --arrive: 600ms cubic-bezier(0.32, 0.72, 0, 1);
 
     position: relative;
     flex: 1;
     min-height: 0;
-    overflow: hidden;
+    /* Not hidden, which would still scroll when a row on the way in gets the focus. */
+    overflow: clip;
 }
 
-.setup[data-compact='true'] {
-    --sheet: 220px;
+/* The first screen is only the headline. Its middle word shrinks into the logo of the page behind it. */
+.setup-hero {
+    position: absolute;
+    top: calc(50% - var(--footer) / 2 - 22px);
+    right: 0;
+    left: 0;
+    font-size: 35px;
+    font-weight: 700;
+    letter-spacing: -0.05em;
+    line-height: 44px;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+    animation: setup-fade 500ms ease-out;
+}
+
+.setup-hero > span {
+    display: inline-block;
+    transition: opacity 260ms 180ms ease;
+}
+
+.setup-hero > .setup-hero-word {
+    --x: 0;
+    --y: 0;
+    --scale: 1;
+
+    transform-origin: left center;
+    transition: transform var(--arrive);
+}
+
+.setup:not([data-step='welcome']) .setup-hero {
+    visibility: hidden;
+    transition: visibility 0s 740ms;
+}
+
+.setup:not([data-step='welcome']) .setup-hero > span {
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.setup:not([data-step='welcome']) .setup-hero > .setup-hero-word {
+    transform: translate(var(--x), var(--y)) scale(var(--scale));
+    transition:
+        transform var(--arrive),
+        opacity 60ms 680ms ease;
 }
 
 .setup-sheet {
     position: absolute;
-    inset: auto 0 var(--footer);
-    height: var(--sheet);
+    inset: var(--stage) 0 var(--footer);
     border-top: 1px solid var(--line);
     background: var(--bg);
-    transition: transform 460ms var(--ease-out);
+    transition: transform var(--arrive);
 }
 
-/* The first screen leaves more of the page visible. */
 .setup[data-step='welcome'] .setup-sheet {
-    transform: translateY(170px);
+    visibility: hidden;
+    transform: translateY(100%);
+    transition:
+        transform 300ms var(--ease-out),
+        visibility 0s 300ms;
 }
 
 .setup-content {
     padding: 18px 24px 0;
-    animation: setup-content 240ms 60ms ease-out both;
+    animation: setup-fade 240ms 60ms ease-out both;
+}
+
+/* The sheet brings the presets with it. */
+.setup:not([data-step='speed']) .setup-content {
+    animation-duration: 0s;
+    animation-delay: 0s;
 }
 
 .setup[data-compact='true'] .setup-content {
-    padding-top: 14px;
-    animation: none;
+    padding-top: 10px;
 }
 
 .setup-content h1 {
@@ -633,15 +685,6 @@ a {
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: 24px;
-}
-
-.setup-content .setup-hero {
-    margin: 10px 0 0;
-    font-size: 35px;
-    font-weight: 650;
-    letter-spacing: -0.045em;
-    line-height: 40px;
-    white-space: nowrap;
 }
 
 .setup-footer {
@@ -706,8 +749,8 @@ a {
     padding: 0 10px 0 14px;
     border: 0;
     border-radius: 7px;
-    background: var(--text);
-    color: var(--bg);
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text);
     font-weight: 600;
     cursor: pointer;
     transition:
@@ -720,7 +763,7 @@ a {
 }
 
 .setup-next:hover {
-    background: #fff;
+    background: rgba(255, 255, 255, 0.16);
 }
 
 .setup-next:active {
@@ -734,108 +777,45 @@ a {
     opacity: 0.5;
 }
 
-@keyframes setup-content {
+@keyframes setup-fade {
     from {
         opacity: 0;
     }
 }
 
-/* Levels */
-.levels {
-    --row: 44px;
-
-    position: relative;
+.presets {
     margin: 0 -12px;
     padding: 0;
     border: 0;
 }
 
-.levels:has(> .level:nth-of-type(5)) {
-    --row: 38px;
-}
-
-.level {
-    position: relative;
+.preset {
     display: flex;
     align-items: center;
-    height: var(--row);
+    height: 40px;
     padding: 0 12px;
     border-radius: 8px;
     color: var(--text-muted);
     cursor: pointer;
-    transition: color 160ms ease;
 }
 
-.level:hover {
+.preset:hover {
     background: var(--hover);
 }
 
-.level:has(:checked) {
+.preset:has(:checked) {
     background: var(--selected);
 }
 
-.level:has(:focus-visible) {
-    outline: 1px solid var(--text-muted);
+.preset:has(:focus-visible) {
+    outline: 1px solid rgba(255, 255, 255, 0.22);
     outline-offset: -1px;
 }
 
-.level-dot {
-    z-index: 1;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: #57504b;
-    transition: background-color 160ms ease;
-}
-
-.level[data-included='true'] .level-dot {
-    background: var(--accent);
-}
-
-.level-name {
-    width: 78px;
-    margin-left: 14px;
-    font-weight: 600;
-}
-
-.level[data-included='true'] .level-name {
+.preset-name {
+    width: 88px;
     color: var(--text);
-}
-
-.level[data-included='true'] .level-description {
-    color: var(--text-soft);
-}
-
-/* Joins the dots, and fills down to the chosen level */
-.levels-rail {
-    position: absolute;
-    top: calc(var(--row) / 2);
-    left: 16px;
-    width: 1px;
-    height: calc(var(--row) * 3);
-    background: #57504b;
-}
-
-.levels-rail::after {
-    position: absolute;
-    inset: 0;
-    background: var(--accent);
-    content: '';
-    transform: scaleY(0);
-    transform-origin: top;
-    transition: transform 260ms var(--ease-out);
-}
-
-.levels[data-level='1'] .levels-rail::after {
-    transform: scaleY(0.3333);
-}
-
-.levels[data-level='2'] .levels-rail::after {
-    transform: scaleY(0.6667);
-}
-
-.levels[data-level='3'] .levels-rail::after {
-    transform: scaleY(1);
+    font-weight: 600;
 }
 
 /* Speed */
@@ -948,6 +928,12 @@ a {
     position: absolute;
     inset: 0;
     background: #0c0b0a;
+    transition: opacity 340ms 120ms ease;
+}
+
+.setup[data-step='welcome'] .scene {
+    opacity: 0;
+    transition: opacity 180ms ease;
 }
 
 .scene-page {
@@ -1042,6 +1028,13 @@ a {
     font-size: 10px;
     font-weight: 700;
     letter-spacing: -0.05em;
+    transition: opacity 80ms 600ms ease;
+}
+
+/* Waits for the word from the headline to land in its place. */
+.setup[data-step='welcome'] .scene-logo {
+    opacity: 0;
+    transition: none;
 }
 
 .scene-title {
@@ -1061,13 +1054,6 @@ a {
 
 .scene-comment {
     font-size: 8.5px;
-}
-
-.scene-label {
-    fill: #fff;
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: -0.04em;
 }
 
 .scene-sale {

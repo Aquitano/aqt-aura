@@ -24,7 +24,7 @@ describe('onboarding presets', () => {
         expect(preset?.youtube).toContain('shorts-sidebar');
     });
 
-    it('hides everything the preset before it hides, as the ladder in the popup shows', () => {
+    it('hides everything the preset before it hides, as its description says', () => {
         const strictness = ['native', 'playlist', 'off'];
         ONBOARDING_PRESETS.slice(1).forEach((preset, index) => {
             const lighter = ONBOARDING_PRESETS[index]!;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import type { AutoplayMode } from '@/utils/autoplay';
 import type { YoutubeToggles } from '@/utils/youtube';
 
@@ -45,41 +45,26 @@ function Part({ box: [left, top, width, height], cut = false, delay = 0, childre
 const PERSON = 'M0 29c0-8 4-11 10-11s10 3 10 11zM10 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12z';
 
 const RELATED = [
-    { title: ['Don’t watch', 'this at night'], color: '#3d63b8', label: '?!' },
-    { title: ['10 signs you’re', 'doing it wrong'], color: '#b8862a', label: '10' },
-    { title: ['He did NOT', 'expect this'], color: '#2d8076', label: 'NO' },
-    { title: ['Every snack,', 'ranked'], color: '#b0446c', label: '#1' },
-    { title: ['We need to talk'], color: '#6a57ad', label: '…' },
-    { title: ['I tried it for', '30 days'], color: '#4c8548', label: '30' },
-    { title: ['The truth about', 'open tabs'], color: '#3d63b8', label: '99+' },
-    { title: ['Gone tomorrow'], color: '#b8862a', label: '24h' },
-    { title: ['Reacting to', 'reactions'], color: '#b0446c', label: 'LOL' },
-    { title: ['Part 2 is worse'], color: '#2d8076', label: '2/9' },
-    { title: ['You missed this'], color: '#6a57ad', label: '!!' },
+    { title: ['Don’t watch', 'this at night'], color: '#3a5590' },
+    { title: ['10 signs you’re', 'doing it wrong'], color: '#94702c' },
+    { title: ['He did NOT', 'expect this'], color: '#2f6b64' },
+    { title: ['Every snack,', 'ranked'], color: '#8d3f5b' },
+    { title: ['We need to talk'], color: '#574b87' },
+    { title: ['I tried it for', '30 days'], color: '#456f42' },
+    { title: ['The truth about', 'open tabs'], color: '#3a5590' },
 ];
 
+const SHORTS = ['#8d3f5b', '#2f6b64', '#94702c'];
+
 /** A thumbnail, 52 by 29. */
-function Thumbnail({ color, label }: { readonly color: string; readonly label: string }) {
+function Thumbnail({ color }: { readonly color: string }) {
     return (
         <>
             <rect width="52" height="29" rx="4" fill={color} />
-            <path d={PERSON} transform="translate(29)" className="art" />
-            <text x="5" y="19" className="scene-label">
-                {label}
-            </text>
+            <path d={PERSON} transform="translate(16)" className="art" />
         </>
     );
 }
-
-const SHORTS = ['#b0446c', '#2d8076', '#b8862a'];
-
-const COMMENTS = [
-    { name: '@nightowl', text: 'who else is watching this at 3am' },
-    { name: '@tunnelfan', text: '4:12:07 best tunnel' },
-    { name: '@marta', text: 'first' },
-    { name: '@conductor_dan', text: 'I was on this train' },
-    { name: '@pim', text: 'wrong, best tunnel is at 5:40:12' },
-];
 
 /** The video on the page. Its loops run at the chosen playback speed. */
 function Film({ speed }: { readonly speed: number }) {
@@ -127,10 +112,11 @@ interface YoutubeSceneProps {
     readonly speed: number;
     /** Moves in on the player. */
     readonly closeUp: boolean;
+    readonly logoRef: RefObject<SVGTextElement | null>;
 }
 
 /** A YouTube watch page that shows what the given settings leave of it. */
-export function YoutubeScene({ toggles, autoplay, speed, closeUp }: YoutubeSceneProps) {
+export function YoutubeScene({ toggles, autoplay, speed, closeUp, logoRef }: YoutubeSceneProps) {
     const noShorts = toggles['hide-shorts-everywhere'] || toggles['video-suggested-shorts'];
     const autoplays = autoplay === 'native' && !toggles['disable-autoplay'];
 
@@ -140,7 +126,7 @@ export function YoutubeScene({ toggles, autoplay, speed, closeUp }: YoutubeScene
                 <Part box={[0, 0, 400, 32]}>
                     <rect x="14" y="11" width="15" height="10.5" rx="3" className="ink" />
                     <path d="M19.5 13.7v5.1l4.4-2.55z" fill="#0c0b0a" />
-                    <text x="32" y="20" className="ink scene-logo">
+                    <text x="32" y="20" className="ink scene-logo" ref={logoRef}>
                         YouTube
                     </text>
                     <rect x="126.5" y="8.5" width="150" height="16" rx="8" className="outline" />
@@ -183,27 +169,23 @@ export function YoutubeScene({ toggles, autoplay, speed, closeUp }: YoutubeScene
                 </Part>
 
                 <Rise by={37} when={toggles['video-description']}>
-                    <Part box={[14, 256, 240, 180]} cut={toggles['video-comments']} delay={120}>
+                    <Part box={[14, 256, 240, 48]} cut={toggles['video-comments']} delay={120}>
                         <text y="9" className="ink scene-strong">
                             2,418 Comments
                         </text>
-                        {COMMENTS.map(({ name, text }, index) => (
-                            <g key={name} transform={`translate(0 ${index * 32 + 20})`}>
-                                <circle cx="8" cy="10" r="8" fill={RELATED[index]!.color} />
-                                <text x="23" y="8" className="dim">
-                                    {name}
-                                </text>
-                                <text x="23" y="18" className="ink scene-comment">
-                                    {text}
-                                </text>
-                            </g>
-                        ))}
+                        <circle cx="8" cy="30" r="8" fill="#3a5590" />
+                        <text x="23" y="28" className="dim">
+                            @nightowl
+                        </text>
+                        <text x="23" y="38" className="ink scene-comment">
+                            who else is watching this at 3am
+                        </text>
                     </Part>
                 </Rise>
 
                 <Part box={[266, 36, 120, 38]} cut={toggles.ads}>
                     <rect width="120" height="38" rx="6" className="box" />
-                    <rect x="4" y="4" width="48" height="30" rx="4" fill="#e3b341" />
+                    <rect x="4" y="4" width="48" height="30" rx="4" fill="#b8923a" />
                     <text x="28" y="23.5" textAnchor="middle" className="scene-sale">
                         −70%
                     </text>
@@ -231,10 +213,10 @@ export function YoutubeScene({ toggles, autoplay, speed, closeUp }: YoutubeScene
                     </Part>
 
                     <Rise by={94} when={noShorts}>
-                        <Part box={[266, 176, 120, 396]} cut={toggles['video-suggested-videos']} delay={70}>
-                            {RELATED.map(({ title, color, label }, index) => (
+                        <Part box={[266, 176, 120, 252]} cut={toggles['video-suggested-videos']} delay={70}>
+                            {RELATED.map(({ title, color }, index) => (
                                 <g key={title[0]} transform={`translate(0 ${index * 36})`}>
-                                    <Thumbnail color={color} label={label} />
+                                    <Thumbnail color={color} />
                                     {title.map((line, row) => (
                                         <text key={line} x="58" y={8.5 + row * 9} className="ink">
                                             {line}
@@ -248,10 +230,10 @@ export function YoutubeScene({ toggles, autoplay, speed, closeUp }: YoutubeScene
 
                 <div className="scene-player">
                     <Film speed={speed} />
-                    <Part box={[117, 17, 110, 64]} cut={toggles['video-end-screen']} delay={40}>
-                        {RELATED.slice(2, 6).map(({ color, label }, index) => (
-                            <g key={color} transform={`translate(${(index % 2) * 56 + 1} ${index > 1 ? 34 : 1})`}>
-                                <Thumbnail color={color} label={label} />
+                    <Part box={[117, 17, 110, 31]} cut={toggles['video-end-screen']} delay={40}>
+                        {RELATED.slice(2, 4).map(({ color }, index) => (
+                            <g key={color} transform={`translate(${index * 56 + 1} 1)`}>
+                                <Thumbnail color={color} />
                                 <rect width="52" height="29" rx="4" fill="none" stroke="#fff" />
                             </g>
                         ))}

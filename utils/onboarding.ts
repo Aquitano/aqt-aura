@@ -6,7 +6,7 @@ export const onboardingCompleteItem = storage.defineItem<boolean>('local:onboard
 });
 
 /** Bump this when the first-run experience changes enough to deserve a fresh introduction. */
-export const ONBOARDING_VERSION = 4;
+export const ONBOARDING_VERSION = 5;
 
 export const onboardingVersionItem = storage.defineItem<number>('local:onboarding_version', {
     fallback: 0,
@@ -37,7 +37,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'calm',
         name: 'Calm',
-        description: 'Related videos, news, suggested autoplay',
+        description: 'Also related videos, news, autoplay',
         youtube: [
             'hide-shorts-everywhere',
             'shorts-sidebar',
@@ -55,7 +55,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'focus',
         name: 'Focus',
-        description: 'All autoplay, sponsors, intros, outros',
+        description: 'Also sponsors, intros, playlist autoplay',
         youtube: [
             'hide-shorts-everywhere',
             'shorts-sidebar',
@@ -80,7 +80,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'essential',
         name: 'Minimal',
-        description: 'Feed ads, comments, video details',
+        description: 'Also ads, comments, video details',
         youtube: [
             'hide-shorts-everywhere',
             'shorts-sidebar',
