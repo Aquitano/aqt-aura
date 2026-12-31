@@ -6,7 +6,7 @@ export const onboardingCompleteItem = storage.defineItem<boolean>('local:onboard
 });
 
 /** Bump this when the first-run experience changes enough to deserve a fresh introduction. */
-export const ONBOARDING_VERSION = 3;
+export const ONBOARDING_VERSION = 4;
 
 export const onboardingVersionItem = storage.defineItem<number>('local:onboarding_version', {
     fallback: 0,
@@ -19,24 +19,25 @@ export function shouldShowOnboarding(completed: boolean, version: number): boole
 export interface OnboardingPreset {
     readonly id: 'shorts' | 'calm' | 'focus' | 'essential';
     readonly name: string;
+    /** What it hides on top of the preset before it. */
     readonly description: string;
     readonly youtube: readonly YoutubeToggleId[];
     readonly autoplay: AutoplayMode;
 }
 
-/** A small set of opinionated starting points. Users can change every switch later. */
+/** Starting points from light to strict. Each one includes everything the one before it hides. */
 export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'shorts',
         name: 'No Shorts',
-        description: 'Hides Shorts in feeds, search and the sidebar',
+        description: 'In feeds, search and the sidebar',
         youtube: ['hide-shorts-everywhere', 'shorts-sidebar', 'search-shorts', 'subscriptions-shorts'],
         autoplay: 'native',
     },
     {
         id: 'calm',
         name: 'Calm',
-        description: 'No Shorts, news or related videos. Only playlists autoplay',
+        description: 'Related videos, news, suggested autoplay',
         youtube: [
             'hide-shorts-everywhere',
             'shorts-sidebar',
@@ -54,7 +55,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'focus',
         name: 'Focus',
-        description: 'Calm, plus no autoplay. Skips sponsors, intros and outros',
+        description: 'All autoplay, sponsors, intros, outros',
         youtube: [
             'hide-shorts-everywhere',
             'shorts-sidebar',
@@ -79,7 +80,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'essential',
         name: 'Minimal',
-        description: 'Focus, plus hides feed ads, comments and video details',
+        description: 'Feed ads, comments, video details',
         youtube: [
             'hide-shorts-everywhere',
             'shorts-sidebar',

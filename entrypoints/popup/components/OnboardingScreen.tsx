@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { autoplayModeItem } from '@/utils/autoplay';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { autoplayModeItem, type AutoplayMode } from '@/utils/autoplay';
 import {
     applyOnboardingPreset,
     getAppliedOnboardingPreset,
@@ -10,11 +10,110 @@ import {
     ONBOARDING_VERSION,
     type OnboardingPreset,
 } from '@/utils/onboarding';
-import { youtubeTogglesItem } from '@/utils/youtube';
-import { ScreenHeader } from './ScreenHeader';
-import { Icon } from './Icon';
-import { useStorageItem } from '../hooks/useStorageItem';
+import {
+    MAX_PLAYBACK_SPEED,
+    MIN_PLAYBACK_SPEED,
+    normalizePlaybackSpeed,
+    PLAYBACK_SPEED_STEP,
+    playbackSpeedItem,
+} from '@/utils/playback';
+import { youtubeTogglesItem, type YoutubeToggles } from '@/utils/youtube';
 import { useEscape } from '../hooks/useEscape';
+import { useStorageItem } from '../hooks/useStorageItem';
+import { Icon } from './Icon';
+import { ScreenHeader } from './ScreenHeader';
+import { YoutubeScene } from './YoutubeScene';
+
+/** Long enough to recognize the page before parts of it are cut away. */
+const FIRST_CUT_DELAY = 1100;
+
+const STEPS = ['welcome', 'level', 'speed'] as const;
+type Step = (typeof STEPS)[number];
+
+/** `current` keeps the switches the user already had. */
+type Choice = OnboardingPreset['id'] | 'current';
+
+interface LevelPickerProps {
+    readonly choice: Choice;
+    readonly offerCurrent: boolean;
+    readonly onChange: (choice: Choice) => void;
+    readonly focusRef: RefObject<HTMLInputElement | null>;
+}
+
+/** Each preset adds to the one above it, so the choice is how far down to go. */
+function LevelPicker({ choice, offerCurrent, onChange, focusRef }: LevelPickerProps) {
+    const level = ONBOARDING_PRESETS.findIndex(({ id }) => id === choice);
+    const options: readonly { id: Choice; name: string; description: string }[] = offerCurrent
+        ? [...ONBOARDING_PRESETS, { id: 'current', name: 'Current', description: 'Change nothing' }]
+        : ONBOARDING_PRESETS;
+
+    return (
+        <fieldset className="levels" data-level={level}>
+            <legend className="sr-only">How much Aura hides</legend>
+            <span className="levels-rail" />
+            {options.map(({ id, name, description }, index) => (
+                <label key={id} className="level" data-included={index <= level || id === choice}>
+                    <input
+                        type="radio"
+                        name="level"
+                        className="sr-only"
+                        value={id}
+                        checked={id === choice}
+                        onChange={() => onChange(id)}
+                        ref={id === choice ? focusRef : undefined}
+                    />
+                    <span className="level-dot" />
+                    <span className="level-name">{name}</span>
+                    <span className="level-description">{description}</span>
+                </label>
+            ))}
+        </fieldset>
+    );
+}
+
+const SPEED_TICKS = Array.from(
+    { length: (MAX_PLAYBACK_SPEED - MIN_PLAYBACK_SPEED) / PLAYBACK_SPEED_STEP + 1 },
+    (_, index) => MIN_PLAYBACK_SPEED + index * PLAYBACK_SPEED_STEP,
+);
+
+interface SpeedDialProps {
+    readonly speed: number;
+    readonly onChange: (speed: number) => void;
+    readonly focusRef: RefObject<HTMLInputElement | null>;
+}
+
+function SpeedDial({ speed, onChange, focusRef }: SpeedDialProps) {
+    return (
+        <>
+            <output className="dial-value">
+                {speed}
+                <span>x</span>
+            </output>
+            <div className="dial">
+                <input
+                    type="range"
+                    min={MIN_PLAYBACK_SPEED}
+                    max={MAX_PLAYBACK_SPEED}
+                    step={PLAYBACK_SPEED_STEP}
+                    value={speed}
+                    onChange={(event) => onChange(normalizePlaybackSpeed(event.target.valueAsNumber))}
+                    aria-label="Default playback speed"
+                    aria-valuetext={`${speed}x`}
+                    ref={focusRef}
+                />
+                {SPEED_TICKS.map((tick) => {
+                    const distance = Math.round(Math.abs(tick - speed) / PLAYBACK_SPEED_STEP);
+                    return (
+                        <span key={tick} className="dial-tick" data-distance={Math.min(distance, 3)} aria-hidden="true">
+                            {Number.isInteger(tick) && <span>{tick}</span>}
+                        </span>
+                    );
+                })}
+            </div>
+            <p className="dial-note">Music and livestreams stay at 1x.</p>
+        </>
+    );
+}
 
 interface OnboardingScreenProps {
     readonly onBack?: () => void;
@@ -22,321 +121,174 @@ interface OnboardingScreenProps {
     readonly onSessionStart?: () => void;
 }
 
-type OnboardingStep = 'welcome' | 'choose' | 'complete';
-interface PreviewVariant {
-    readonly showShorts: boolean;
-    readonly showSideCard: boolean;
-    readonly showSponsors: boolean;
-    readonly showAutoplay: boolean;
-    readonly showDescription: boolean;
-    readonly showComments: boolean;
-}
-
-function presetById(id: OnboardingPreset['id'] | null) {
-    return id ? ONBOARDING_PRESETS.find((preset) => preset.id === id) : undefined;
-}
-
-function AuraPreview({
-    presetId,
-    className,
-    animateCleanup = false,
-}: {
-    readonly presetId?: OnboardingPreset['id'];
-    readonly className?: string;
-    readonly animateCleanup?: boolean;
-}) {
-    const preset = presetId ? presetById(presetId) : undefined;
-    const hides = (toggle: OnboardingPreset['youtube'][number]) => Boolean(preset?.youtube.includes(toggle));
-    const variant: PreviewVariant = {
-        showShorts: !hides('hide-shorts-everywhere'),
-        showSideCard: !hides('video-suggested-videos'),
-        showSponsors: !hides('skip-sponsor'),
-        showAutoplay: !preset || preset.autoplay !== 'off',
-        showDescription: !hides('video-description'),
-        showComments: !hides('video-comments'),
-    };
-
-    return (
-        <div
-            className={`onboarding-preview${className ? ` ${className}` : ''}${animateCleanup ? ' is-animated' : ''}`}
-            aria-hidden="true"
-        >
-            <div className="preview-window-body">
-                <div className="preview-browser-bar">
-                    <span className="preview-youtube-mark" />
-                    <span className="preview-youtube-wordmark">YouTube</span>
-                    <span className="preview-search-line" />
-                    <span className="preview-avatar" />
-                </div>
-                <div className="preview-video">
-                    <span className="preview-play" />
-                    <span className="preview-video-line" />
-                    <span className="preview-video-line short" />
-                    <span className={`preview-sponsor-mark${variant.showSponsors ? '' : ' is-hidden'}`} />
-                    <span className={`preview-autoplay-mark${variant.showAutoplay ? '' : ' is-hidden'}`} />
-                </div>
-                <div className="preview-sidebar">
-                    <div className={`preview-shorts-rail${variant.showShorts ? '' : ' is-removed'}`}>
-                        <span className="preview-shorts-heading">
-                            <span className="preview-shorts-icon" />
-                            <span className="preview-shorts-heading-text">Shorts</span>
-                        </span>
-                        <span className="preview-shorts-card" />
-                        <span className="preview-shorts-card small" />
-                    </div>
-                    <span className={`preview-sidebar-card${variant.showSideCard ? '' : ' is-hidden'}`} />
-                    <span className={`preview-sidebar-card short${variant.showSideCard ? '' : ' is-hidden'}`} />
-                </div>
-                <div className="preview-meta">
-                    <span className="preview-meta-line title" />
-                    <span className={`preview-meta-line${variant.showDescription ? '' : ' is-hidden'}`} />
-                    <span className={`preview-meta-line comments${variant.showComments ? '' : ' is-hidden'}`} />
-                </div>
-            </div>
-        </div>
-    );
-}
-
-interface StepFooterProps {
-    readonly primaryLabel: string;
-    readonly onPrimary?: () => void;
-    readonly primaryType?: 'button' | 'submit';
-    readonly disabled?: boolean;
-    readonly secondaryLabel?: string;
-    readonly onSecondary?: () => void;
-    readonly note?: string;
-    readonly primaryRef?: RefObject<HTMLButtonElement | null>;
-    readonly primaryAriaDescribedBy?: string;
-}
-
-function StepFooter({
-    primaryLabel,
-    onPrimary,
-    primaryType = 'button',
-    disabled = false,
-    secondaryLabel,
-    onSecondary,
-    note,
-    primaryRef,
-    primaryAriaDescribedBy,
-}: StepFooterProps) {
-    return (
-        <footer className="onboarding-footer">
-            {note && <p className="onboarding-footer-note">{note}</p>}
-            <div className="onboarding-footer-main">
-                {secondaryLabel && onSecondary && (
-                    <button className="onboarding-footer-secondary" type="button" onClick={onSecondary}>
-                        {secondaryLabel}
-                    </button>
-                )}
-                <button
-                    ref={primaryRef}
-                    className="button primary onboarding-cta"
-                    type={primaryType}
-                    disabled={disabled}
-                    onClick={onPrimary}
-                    aria-describedby={primaryAriaDescribedBy}
-                >
-                    <span>{primaryLabel}</span>
-                    {!disabled && (
-                        <kbd className="onboarding-cta-hint" aria-hidden="true">
-                            ↵
-                        </kbd>
-                    )}
-                </button>
-            </div>
-        </footer>
-    );
-}
-
-export function OnboardingScreen({ onBack, onFinish, onSessionStart }: OnboardingScreenProps) {
-    const compact = Boolean(onBack);
-    const [step, setStep] = useState<OnboardingStep>(compact ? 'choose' : 'welcome');
-    const [selectedId, setSelectedId] = useState<OnboardingPreset['id'] | null>(null);
+export function OnboardingScreen(props: OnboardingScreenProps) {
     const [toggles, setToggles, togglesLoaded] = useStorageItem(youtubeTogglesItem);
     const [autoplay, setAutoplay, autoplayLoaded] = useStorageItem(autoplayModeItem);
-    const [, setComplete] = useStorageItem(onboardingCompleteItem);
-    const [, setOnboardingVersion] = useStorageItem(onboardingVersionItem);
-    const settingsLoaded = togglesLoaded && autoplayLoaded;
-    const activePreset = settingsLoaded ? getAppliedOnboardingPreset(toggles, autoplay) : undefined;
-    const existingPresetStatus = settingsLoaded ? getOnboardingPresetStatus(toggles, autoplay) : undefined;
-    const effectiveSelectedId =
-        selectedId ??
-        (compact
-            ? (activePreset?.id ?? null)
-            : existingPresetStatus === 'Custom'
-              ? null
-              : (activePreset?.id ?? 'shorts'));
-    const selected = presetById(effectiveSelectedId);
-    const titleId = compact ? 'presets-title' : 'onboarding-title';
-    const welcomeButtonRef = useRef<HTMLButtonElement>(null);
-    const doneButtonRef = useRef<HTMLButtonElement>(null);
-    const presetInputRefs = useRef<Record<OnboardingPreset['id'], HTMLInputElement | null>>({
-        shorts: null,
-        calm: null,
-        focus: null,
-        essential: null,
+    const [speed, setSpeed, speedLoaded] = useStorageItem(playbackSpeedItem);
+
+    if (!togglesLoaded || !autoplayLoaded || !speedLoaded)
+        return <main className="screen" aria-label="Loading AQT Aura" />;
+    return (
+        <Setup
+            {...props}
+            toggles={toggles}
+            autoplay={autoplay}
+            speed={normalizePlaybackSpeed(speed)}
+            onSpeedChange={setSpeed}
+            onApply={(nextToggles, nextAutoplay) => {
+                setToggles(nextToggles);
+                setAutoplay(nextAutoplay);
+            }}
+        />
+    );
+}
+
+interface SetupProps extends OnboardingScreenProps {
+    readonly toggles: YoutubeToggles;
+    readonly autoplay: AutoplayMode;
+    readonly speed: number;
+    readonly onSpeedChange: (speed: number) => void;
+    readonly onApply: (toggles: YoutubeToggles, autoplay: AutoplayMode) => void;
+}
+
+/** The first run, or with `onBack` just the presets as a screen of the settings. */
+function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onSpeedChange, onApply }: SetupProps) {
+    // What the user came with, so that going back and picking "Current" restores it.
+    const [original] = useState({ toggles, autoplay });
+    const [initialChoice] = useState<Choice>(() => {
+        const applied = getAppliedOnboardingPreset(toggles, autoplay);
+        if (applied) return applied.id;
+        return onBack || getOnboardingPresetStatus(toggles, autoplay) === 'Custom' ? 'current' : 'shorts';
     });
+    const [choice, setChoice] = useState(initialChoice);
+    const [step, setStep] = useState<Step>(onBack ? 'level' : 'welcome');
+    const [untouched, setUntouched] = useState(!onBack);
+    const [, setComplete] = useStorageItem(onboardingCompleteItem);
+    const [, setVersion] = useStorageItem(onboardingVersionItem);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
 
-    useEscape(!compact && step === 'choose' ? () => setStep('welcome') : null);
+    const preset = ONBOARDING_PRESETS.find(({ id }) => id === choice);
+    const next = preset
+        ? { toggles: applyOnboardingPreset(original.toggles, preset), autoplay: preset.autoplay }
+        : original;
+    const shown = untouched && step === 'welcome' ? { toggles: {}, autoplay: 'native' as const } : next;
+
+    useEffect(() => onSessionStart?.(), [onSessionStart]);
 
     useEffect(() => {
-        onSessionStart?.();
-    }, [onSessionStart]);
+        const timer = setTimeout(() => setUntouched(false), FIRST_CUT_DELAY);
+        return () => clearTimeout(timer);
+    }, []);
 
     useEffect(() => {
-        if (step === 'welcome') welcomeButtonRef.current?.focus({ focusVisible: false });
-        if (step === 'choose') {
-            const id = effectiveSelectedId ?? ONBOARDING_PRESETS[0]?.id;
-            if (id) presetInputRefs.current[id]?.focus({ focusVisible: effectiveSelectedId === null });
-        }
-        if (step === 'complete') doneButtonRef.current?.focus({ focusVisible: false });
-    }, [effectiveSelectedId, step]);
+        const target = step === 'welcome' ? buttonRef : inputRef;
+        target.current?.focus({ focusVisible: false });
+    }, [step]);
+
+    const goBack = () => setStep(step === 'speed' ? 'level' : 'welcome');
+    useEscape(onBack || step === 'welcome' ? null : goBack);
 
     const markComplete = () => {
         setComplete(true);
-        setOnboardingVersion(ONBOARDING_VERSION);
+        setVersion(ONBOARDING_VERSION);
     };
 
-    const finish = () => {
+    const skip = () => {
         markComplete();
-        onBack?.();
         onFinish?.();
     };
 
-    const applyPreset = () => {
-        if (!settingsLoaded || !selected) return;
-        setToggles((current) => applyOnboardingPreset(current, selected));
-        setAutoplay(selected.autoplay);
-        markComplete();
-        if (compact) {
-            onBack?.();
-            return;
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        if (step === 'welcome') {
+            setStep('level');
+        } else if (step === 'level') {
+            onApply(next.toggles, next.autoplay);
+            // Saved here already, because a click outside closes the popup at any time.
+            markComplete();
+            if (onBack) onBack();
+            else setStep('speed');
+        } else {
+            onFinish?.();
         }
-        setStep('complete');
     };
 
-    const flow = (
-        <div className={`onboarding-flow${compact ? ' is-compact' : ''}`}>
-            <div className="onboarding-flow-top">{!compact && <span className="onboarding-brand">AQT Aura</span>}</div>
-
-            <div className="onboarding-stage">
-                {step === 'welcome' && (
-                    <section className="onboarding-slide" aria-labelledby={titleId}>
-                        <div className="onboarding-slide-content onboarding-welcome-content">
-                            <AuraPreview presetId="shorts" animateCleanup className="onboarding-welcome-preview" />
-                            <div className="onboarding-copy onboarding-copy-centered">
-                                <h1 id={titleId}>Make YouTube quieter.</h1>
-                            </div>
-                        </div>
-                        <StepFooter
-                            primaryLabel="Choose a preset"
-                            onPrimary={() => setStep('choose')}
-                            secondaryLabel="Skip"
-                            onSecondary={finish}
-                            primaryRef={welcomeButtonRef}
-                        />
-                    </section>
-                )}
-
-                {step === 'choose' && (
-                    <form
-                        className="onboarding-slide"
-                        aria-labelledby={compact ? undefined : titleId}
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            applyPreset();
-                        }}
-                    >
-                        <div className="onboarding-slide-content onboarding-choice-content">
-                            {!compact && (
-                                <div className="onboarding-copy">
-                                    <h1 id={titleId}>How much should Aura hide?</h1>
-                                </div>
-                            )}
-                            {!compact && <AuraPreview presetId={selected?.id} />}
-                            <fieldset className="preset-options">
-                                <legend className="sr-only">Choose how much Aura should hide</legend>
-                                {ONBOARDING_PRESETS.map((preset) => {
-                                    return (
-                                        <label
-                                            className={`preset-option${effectiveSelectedId === preset.id ? ' is-selected' : ''}`}
-                                            key={preset.id}
-                                        >
-                                            <input
-                                                className="preset-option-input"
-                                                type="radio"
-                                                name="onboarding-preset"
-                                                value={preset.id}
-                                                checked={effectiveSelectedId === preset.id}
-                                                onChange={() => setSelectedId(preset.id)}
-                                                ref={(element) => {
-                                                    presetInputRefs.current[preset.id] = element;
-                                                }}
-                                            />
-                                            <span className="preset-option-mark" />
-                                            <span className="preset-option-copy">
-                                                <strong>{preset.name}</strong>
-                                                <span>{preset.description}</span>
-                                            </span>
-                                        </label>
-                                    );
-                                })}
-                            </fieldset>
-                        </div>
-                        <StepFooter
-                            primaryLabel={selected ? `Use ${selected.name}` : 'Choose a preset'}
-                            primaryType="submit"
-                            disabled={!settingsLoaded || !selected}
-                            secondaryLabel={compact ? undefined : 'Back'}
-                            onSecondary={compact ? undefined : () => setStep('welcome')}
-                            note={
-                                settingsLoaded && existingPresetStatus && existingPresetStatus !== 'None'
-                                    ? 'Overwrites ad, comment, sponsor and autoplay settings.'
-                                    : undefined
-                            }
-                        />
-                    </form>
-                )}
-
-                {step === 'complete' && selected && (
-                    <section className="onboarding-slide" aria-labelledby={titleId}>
-                        <div className="onboarding-slide-content onboarding-complete-content">
-                            <div className="onboarding-success" aria-hidden="true">
-                                <span className="onboarding-success-ring" />
-                                <span className="onboarding-success-check">
-                                    <Icon name="check" />
-                                </span>
-                            </div>
-                            <div className="onboarding-copy onboarding-copy-centered">
-                                <h1 id={titleId}>{selected.name} is on.</h1>
-                                <p id="onboarding-complete-description">{selected.name} preset is on.</p>
-                            </div>
-                        </div>
-                        <StepFooter
-                            primaryLabel="Done"
-                            onPrimary={finish}
-                            primaryRef={doneButtonRef}
-                            primaryAriaDescribedBy="onboarding-complete-description"
-                        />
-                    </section>
-                )}
-            </div>
-        </div>
-    );
-
-    if (compact) {
-        return (
-            <main className="screen" aria-label="Presets">
-                <ScreenHeader title="Presets" onBack={onBack!} />
-                <div className="screen-body onboarding-settings-body">{flow}</div>
-            </main>
-        );
-    }
+    const compactLabel = choice === initialChoice ? 'Done' : `Use ${preset?.name ?? 'Current'}`;
+    const label = onBack ? compactLabel : { welcome: 'Get started', level: 'Continue', speed: 'Done' }[step];
 
     return (
-        <main className="onboarding" aria-labelledby={titleId}>
-            {flow}
+        <main className="screen" aria-label={onBack ? 'Presets' : 'Set up AQT Aura'}>
+            {onBack && <ScreenHeader title="Presets" onBack={onBack} />}
+            <form
+                className="setup"
+                data-step={step}
+                data-compact={Boolean(onBack)}
+                onSubmit={submit}
+                // Holding Enter must not run through all the steps.
+                onKeyDown={(event) => {
+                    if (event.key === 'Enter' && event.repeat) event.preventDefault();
+                }}
+            >
+                <YoutubeScene {...shown} speed={speed} closeUp={step === 'speed'} />
+
+                <div className="setup-sheet">
+                    <div className="setup-content" key={step}>
+                        {step === 'welcome' && <h1 className="setup-hero">Make YouTube quieter.</h1>}
+                        {step === 'level' && (
+                            <>
+                                {!onBack && <h1>How much should Aura hide?</h1>}
+                                <LevelPicker
+                                    choice={choice}
+                                    offerCurrent={initialChoice === 'current'}
+                                    onChange={setChoice}
+                                    focusRef={inputRef}
+                                />
+                            </>
+                        )}
+                        {step === 'speed' && (
+                            <>
+                                <h1>How fast do you watch?</h1>
+                                <SpeedDial speed={speed} onChange={onSpeedChange} focusRef={inputRef} />
+                            </>
+                        )}
+                    </div>
+                </div>
+
+                <footer className="setup-footer">
+                    {!onBack && (
+                        <>
+                            <button
+                                type="button"
+                                className="icon-button setup-back"
+                                onClick={goBack}
+                                aria-label="Back"
+                                hidden={step === 'welcome'}
+                            >
+                                <Icon name="back" />
+                            </button>
+                            <span
+                                className="setup-progress"
+                                role="img"
+                                aria-label={`Step ${STEPS.indexOf(step) + 1} of ${STEPS.length}`}
+                            >
+                                {STEPS.map((name) => (
+                                    <span key={name} data-current={name === step} />
+                                ))}
+                            </span>
+                        </>
+                    )}
+                    {step === 'welcome' && (
+                        <button type="button" className="setup-skip" onClick={skip}>
+                            Skip
+                        </button>
+                    )}
+                    <button type="submit" className="setup-next" ref={buttonRef}>
+                        {label}
+                        <Icon name="enter" />
+                    </button>
+                </footer>
+            </form>
         </main>
     );
 }
