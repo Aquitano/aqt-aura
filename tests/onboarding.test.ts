@@ -24,6 +24,10 @@ describe('onboarding presets', () => {
         expect(preset?.youtube).toContain('shorts-sidebar');
     });
 
+    it('hides ads in every preset', () => {
+        for (const preset of ONBOARDING_PRESETS) expect(preset.youtube, preset.name).toContain('ads');
+    });
+
     it('hides everything the preset before it hides, as its description says', () => {
         const strictness = ['native', 'playlist', 'off'];
         ONBOARDING_PRESETS.slice(1).forEach((preset, index) => {
@@ -36,7 +40,7 @@ describe('onboarding presets', () => {
     it('returns custom when a managed switch no longer matches', () => {
         const preset = ONBOARDING_PRESETS.find(({ id }) => id === 'calm');
         expect(preset).toBeDefined();
-        const toggles = { ...applyOnboardingPreset({}, preset!), ads: true };
+        const toggles = { ...applyOnboardingPreset({}, preset!), 'video-comments': true };
 
         expect(getAppliedOnboardingPreset(toggles, preset!.autoplay)).toBeUndefined();
         expect(getOnboardingPresetStatus(toggles, preset!.autoplay)).toBe('Custom');

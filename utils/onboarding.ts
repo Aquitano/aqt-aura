@@ -6,7 +6,7 @@ export const onboardingCompleteItem = storage.defineItem<boolean>('local:onboard
 });
 
 /** Bump this when the first-run experience changes enough to deserve a fresh introduction. */
-export const ONBOARDING_VERSION = 5;
+export const ONBOARDING_VERSION = 6;
 
 export const onboardingVersionItem = storage.defineItem<number>('local:onboarding_version', {
     fallback: 0,
@@ -30,8 +30,8 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'shorts',
         name: 'No Shorts',
-        description: 'In feeds, search and the sidebar',
-        youtube: ['hide-shorts-everywhere', 'shorts-sidebar', 'search-shorts', 'subscriptions-shorts'],
+        description: 'Shorts and feed ads',
+        youtube: ['ads', 'hide-shorts-everywhere', 'shorts-sidebar', 'search-shorts', 'subscriptions-shorts'],
         autoplay: 'native',
     },
     {
@@ -39,6 +39,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
         name: 'Calm',
         description: 'Also related videos, news, autoplay',
         youtube: [
+            'ads',
             'hide-shorts-everywhere',
             'shorts-sidebar',
             'home-shorts',
@@ -57,6 +58,7 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
         name: 'Focus',
         description: 'Also sponsors, intros, playlist autoplay',
         youtube: [
+            'ads',
             'hide-shorts-everywhere',
             'shorts-sidebar',
             'home-shorts',
@@ -80,8 +82,9 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
     {
         id: 'essential',
         name: 'Minimal',
-        description: 'Also ads, comments, video details',
+        description: 'Also comments and video details',
         youtube: [
+            'ads',
             'hide-shorts-everywhere',
             'shorts-sidebar',
             'home-shorts',
@@ -99,7 +102,6 @@ export const ONBOARDING_PRESETS: readonly OnboardingPreset[] = [
             'skip-interaction',
             'skip-intro',
             'skip-outro',
-            'ads',
             'video-comments',
             'video-comments-avatars',
             'video-views',

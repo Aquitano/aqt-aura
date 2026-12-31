@@ -592,7 +592,7 @@ a {
     --footer: 56px;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-    --arrive: 600ms cubic-bezier(0.32, 0.72, 0, 1);
+    --arrive: 640ms cubic-bezier(0.45, 0, 0.1, 1);
 
     position: relative;
     flex: 1;
@@ -627,13 +627,12 @@ a {
     --y: 0;
     --scale: 1;
 
-    transform-origin: left center;
     transition: transform var(--arrive);
 }
 
 .setup:not([data-step='welcome']) .setup-hero {
     visibility: hidden;
-    transition: visibility 0s 740ms;
+    transition: visibility 0s 640ms;
 }
 
 .setup:not([data-step='welcome']) .setup-hero > span {
@@ -645,7 +644,12 @@ a {
     transform: translate(var(--x), var(--y)) scale(var(--scale));
     transition:
         transform var(--arrive),
-        opacity 60ms 680ms ease;
+        opacity 0s 640ms;
+}
+
+/* Going on before the word has landed leaves nothing for it to land on. This cancels its flight. */
+.setup[data-step='speed'] .setup-hero > .setup-hero-word {
+    transition: none;
 }
 
 .setup-sheet {
@@ -664,22 +668,30 @@ a {
         visibility 0s 300ms;
 }
 
-.setup-content {
+.setup-panel {
+    position: absolute;
+    inset: 0;
     padding: 18px 24px 0;
-    animation: setup-fade 240ms 60ms ease-out both;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+        opacity 120ms ease,
+        visibility 0s 120ms;
 }
 
-/* The sheet brings the presets with it. */
-.setup:not([data-step='speed']) .setup-content {
-    animation-duration: 0s;
-    animation-delay: 0s;
+.setup-panel[data-active='true'] {
+    visibility: inherit;
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 240ms 80ms ease;
 }
 
-.setup[data-compact='true'] .setup-content {
+.setup[data-compact='true'] .setup-panel {
     padding-top: 10px;
 }
 
-.setup-content h1 {
+.setup-panel h1 {
     margin-bottom: 12px;
     font-size: 18px;
     font-weight: 600;
@@ -700,10 +712,15 @@ a {
 
 .setup-back {
     margin: 0 8px 0 -8px;
+    transition:
+        margin 320ms var(--ease-out),
+        opacity 200ms 80ms ease;
 }
 
-.setup-back[hidden] {
-    display: none;
+.setup[data-step='welcome'] .setup-back {
+    margin-left: -36px;
+    visibility: hidden;
+    opacity: 0;
 }
 
 .setup-progress {
@@ -1028,7 +1045,7 @@ a {
     font-size: 10px;
     font-weight: 700;
     letter-spacing: -0.05em;
-    transition: opacity 80ms 600ms ease;
+    transition: opacity 0s 640ms;
 }
 
 /* Waits for the word from the headline to land in its place. */

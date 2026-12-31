@@ -20,6 +20,7 @@ import {
 import { youtubeTogglesItem, type YoutubeToggles } from '@/utils/youtube';
 import { useEscape } from '../hooks/useEscape';
 import { useStorageItem } from '../hooks/useStorageItem';
+import { playDone, playStep } from '../sounds';
 import { Icon } from './Icon';
 import { ScreenHeader } from './ScreenHeader';
 import { YoutubeScene } from './YoutubeScene';
@@ -39,12 +40,14 @@ function Hero({ logoRef }: { readonly logoRef: RefObject<SVGTextElement | null> 
 
     useEffect(() => {
         const word = wordRef.current;
-        const logo = logoRef.current?.getBoundingClientRect();
+        const logo = logoRef.current;
         if (!word || !logo) return;
-        const { left, top, width, height } = word.getBoundingClientRect();
-        word.style.setProperty('--x', `${logo.left - left}px`);
-        word.style.setProperty('--y', `${logo.top + logo.height / 2 - top - height / 2}px`);
-        word.style.setProperty('--scale', `${logo.width / width}`);
+        const from = word.getBoundingClientRect();
+        const to = logo.getBoundingClientRect();
+        word.style.setProperty('--x', `${to.left + to.width / 2 - from.left - from.width / 2}px`);
+        word.style.setProperty('--y', `${to.top + to.height / 2 - from.top - from.height / 2}px`);
+        // Not the width of the box, which is rounded up for SVG text.
+        word.style.setProperty('--scale', `${logo.getComputedTextLength() / from.width}`);
     }, [logoRef]);
 
     return (
@@ -177,7 +180,8 @@ function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onS
     // What the user came with, so that going back and picking "Current" restores it.
     const [original] = useState({ toggles, autoplay });
     const [initialChoice] = useState<Choice>(() => {
-        const applied = getAppliedOnboardingPreset(toggles, autoplay);
+        // Presets did not always hide ads. The first run brings a setup from back then up to date.
+        const applied = getAppliedOnboardingPreset(onBack ? toggles : { ...toggles, ads: true }, autoplay);
         if (applied) return applied.id;
         return onBack || getOnboardingPresetStatus(toggles, autoplay) === 'Custom' ? 'current' : 'shorts';
     });
@@ -187,7 +191,8 @@ function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onS
     const [, setComplete] = useStorageItem(onboardingCompleteItem);
     const [, setVersion] = useStorageItem(onboardingVersionItem);
     const buttonRef = useRef<HTMLButtonElement>(null);
-    const inputRef = useRef<HTMLInputElement>(null);
+    const presetRef = useRef<HTMLInputElement>(null);
+    const speedRef = useRef<HTMLInputElement>(null);
     const logoRef = useRef<SVGTextElement>(null);
 
     const preset = ONBOARDING_PRESETS.find(({ id }) => id === choice);
@@ -205,7 +210,7 @@ function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onS
     }, [step]);
 
     useEffect(() => {
-        const target = step === 'welcome' ? buttonRef : inputRef;
+        const target = { welcome: buttonRef, preset: presetRef, speed: speedRef }[step];
         target.current?.focus({ focusVisible: false });
     }, [step]);
 
@@ -225,15 +230,21 @@ function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onS
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (step === 'welcome') {
+            playStep();
             setStep('preset');
         } else if (step === 'preset') {
             setPageIntact(false);
             onApply(next.toggles, next.autoplay);
             // Saved here already, because a click outside closes the popup at any time.
             markComplete();
-            if (onBack) onBack();
-            else setStep('speed');
+            if (onBack) {
+                onBack();
+                return;
+            }
+            playStep();
+            setStep('speed');
         } else {
+            playDone();
             onFinish?.();
         }
     };
@@ -258,39 +269,30 @@ function Setup({ onBack, onFinish, onSessionStart, toggles, autoplay, speed, onS
                 {!onBack && <Hero logoRef={logoRef} />}
 
                 <div className="setup-sheet">
-                    <div className="setup-content" key={step === 'speed' ? 'speed' : 'preset'}>
-                        {step === 'speed' ? (
-                            <>
-                                <h1>How fast do you watch?</h1>
-                                <SpeedDial speed={speed} onChange={onSpeedChange} focusRef={inputRef} />
-                            </>
-                        ) : (
-                            <>
-                                {!onBack && <h1>How much should Aura hide?</h1>}
-                                <PresetList
-                                    choice={choice}
-                                    offerCurrent={initialChoice === 'current'}
-                                    onChange={(id) => {
-                                        setPageIntact(false);
-                                        setChoice(id);
-                                    }}
-                                    focusRef={inputRef}
-                                />
-                            </>
-                        )}
+                    <div className="setup-panel" data-active={step !== 'speed'}>
+                        {!onBack && <h1>How much should Aura hide?</h1>}
+                        <PresetList
+                            choice={choice}
+                            offerCurrent={initialChoice === 'current'}
+                            onChange={(id) => {
+                                setPageIntact(false);
+                                setChoice(id);
+                            }}
+                            focusRef={presetRef}
+                        />
                     </div>
+                    {!onBack && (
+                        <div className="setup-panel" data-active={step === 'speed'}>
+                            <h1>How fast do you watch?</h1>
+                            <SpeedDial speed={speed} onChange={onSpeedChange} focusRef={speedRef} />
+                        </div>
+                    )}
                 </div>
 
                 <footer className="setup-footer">
                     {!onBack && (
                         <>
-                            <button
-                                type="button"
-                                className="icon-button setup-back"
-                                onClick={goBack}
-                                aria-label="Back"
-                                hidden={step === 'welcome'}
-                            >
+                            <button type="button" className="icon-button setup-back" onClick={goBack} aria-label="Back">
                                 <Icon name="back" />
                             </button>
                             <span
